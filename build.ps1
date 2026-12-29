@@ -28,6 +28,8 @@ try {
     if($Test) {
         dotnet run --project Checks
         if($LASTEXITCODE){throw 'Local tests failed.'}
+        dotnet run --no-build --project Checks -- --ssh-cross
+        if($LASTEXITCODE){throw 'Desktop SSH integration failed.'}
     }
     $dest=Join-Path $PSScriptRoot 'out\publish'
     dotnet publish FlowRoute\FlowRoute.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.16 -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $dest -v:minimal
@@ -68,7 +70,7 @@ try {
     try {
         foreach($relative in $bundleFiles){
             $entry=$writer.CreateEntry(('CakeNet/'+$relative),[IO.Compression.CompressionLevel]::Fastest)
-            $entry.LastWriteTime=[DateTimeOffset]::new(2026,12,29,0,0,0,[TimeSpan]::Zero)
+            $entry.LastWriteTime=[DateTimeOffset]::new(2026,12,30,0,0,0,[TimeSpan]::Zero)
             $sourceStream=[IO.File]::OpenRead((Join-Path $output $relative))
             try{
                 $zipStream=$entry.Open()

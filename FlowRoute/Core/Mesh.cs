@@ -2,10 +2,13 @@ namespace FlowRoute;
 
 // This is the entire trusted projection of the CLI's JSON. Keys, accounts, relay
 // addresses, login URLs and other users' records are discarded before presentation.
+internal sealed record SshLink(bool Active,int Count,string Issue,string Target="",int Minutes=0);
 internal sealed record OrcaLink(bool Active,bool Shared,bool Ready,bool FromMac,bool ToMac,string Issue);
 internal sealed record MeshPeer(string DeviceId,string Name,string Platform,string Address,bool Online,bool CanSend);
 internal sealed record MeshSnapshot(string State,long User,MeshPeer? Self,MeshPeer[] Peers,bool UsesExit=false,bool Warning=false)
 {
+    internal SshLink? Ssh {get;init;}
+    internal string SshPeer {get;init;}="";
     internal OrcaLink? Orca {get;init;}
     internal string OrcaPeer {get;init;}="";
     internal bool CanLogin {get;init;}
@@ -62,6 +65,19 @@ internal sealed record MeshSnapshot(string State,long User,MeshPeer? Self,MeshPe
         bool canDrop=!self&&online&&Number(item,"TaildropTarget")==1&&Text(item,"NoFileSharingReason")=="";
         return new(id,name,platform,addresses[0],online,canDrop);
     }
+    private static (SshLink? Link,string Id) ReadSsh(JsonElement root,MeshPeer self,List<MeshPeer> peers)
+    {
+        var s=Get(root,"ssh");
+        if(s.ValueKind!=JsonValueKind.Object)return (null,"");
+        var reason=Text(s,"issue");
+        if(!Yes(s,"active"))
+            return (new(false,0,reason is "closed" or "offline" or "expired"?reason:"interrupted"),"");
+        var mac=peers.SingleOrDefault(p=>p.DeviceId==Text(s,"peer")&&p.Address==Text(s,"address")&&p.Online&&p.Platform=="macOS");
+        long count=Number(s,"connections");
+        if(mac==null||!self.Online||self.DeviceId!=Text(s,"self")||count is <0 or >SshRoute.MaxConnections)
+            return (new(false,0,"offline"),"");
+        return (new(true,(int)count,reason is "local" or "server"?reason:""),mac.DeviceId);
+    }
     private static (OrcaLink? Link,string Id) ReadOrca(JsonElement root,MeshPeer self,List<MeshPeer> peers)
     {
         var o=Get(root,"orca");
@@ -109,9 +125,10 @@ internal sealed record MeshSnapshot(string State,long User,MeshPeer? Self,MeshPe
             }
             if(peers.DistinctBy(p=>p.DeviceId).Count()!=peers.Count||peers.DistinctBy(p=>p.Address).Count()!=peers.Count)
                 return new("restricted",owner,null,[],exit,true);
+            var ssh=fromBuiltIn?ReadSsh(root,self,peers):(Link:(SshLink?)null,Id:"");
             var orca=fromBuiltIn?ReadOrca(root,self,peers):(Link:(OrcaLink?)null,Id:"");
             return new(state,owner,self,peers.OrderByDescending(p=>p.Online).ThenBy(p=>p.Name).ToArray(),exit,warning){
-                Orca=orca.Link,OrcaPeer=orca.Id,CanReceive=Yes(root,"canReceive"),Remaining=(int)Math.Clamp(Number(root,"seconds"),0,600), Waiting=(int)Math.Clamp(Number(root,"waiting"),0,999999)};
+                Ssh=ssh.Link,SshPeer=ssh.Id,Orca=orca.Link,OrcaPeer=orca.Id,CanReceive=Yes(root,"canReceive"),Remaining=(int)Math.Clamp(Number(root,"seconds"),0,600), Waiting=(int)Math.Clamp(Number(root,"waiting"),0,999999)};
         }
         finally{System.Security.Cryptography.CryptographicOperations.ZeroMemory(data);}
     }
@@ -152,10 +169,12 @@ internal interface IMeshClient
 
 internal sealed record MeshItem(string Key,string Name,string Platform,string Ip,bool Online,bool Routed,bool CanSend)
 {
+    public bool SshTarget {get;init;}
     public bool OrcaTarget {get;init;}
 }
 internal sealed record MeshPage(string State,string Session,MeshItem? Self,MeshItem[] Items,bool UsesExit,bool Warning)
 {
+    public SshLink? Ssh {get;init;}
     public OrcaLink? Orca {get;init;}
     public bool Embedded {get;init;}
     public bool Installed {get;init;}
@@ -185,11 +204,13 @@ internal sealed class MeshManager(IMeshClient client,Func<string,string,bool> ro
             var key=Data.Id();
             if(!self)visible.Add(key,p);else selfKey=key;
             bool ok=!self&&last.Connected&&p.Online&&routed(last.Self!.Address,p.Address);
-            return new(key,p.Name,p.Platform,p.Address,p.Online,ok,ok&&p.CanSend){OrcaTarget=ok&&last.Orca?.Active==true&&p.DeviceId==last.OrcaPeer};
+            return new(key,p.Name,p.Platform,p.Address,p.Online,ok,ok&&p.CanSend){
+                SshTarget=ok&&last.Ssh?.Active==true&&p.DeviceId==last.SshPeer,
+                OrcaTarget=ok&&last.Orca?.Active==true&&p.DeviceId==last.OrcaPeer};
         }
         var self=last.State=="running"&&last.Self!=null?Project(last.Self,true):null;
         return new(last.State,session,self,last.Peers.Select(p=>Project(p,false)).ToArray(),last.UsesExit,last.Warning){
-            Orca=last.Orca,CanLogin=last.CanLogin,CanReceive=last.CanReceive,Remaining=last.Remaining,Waiting=last.Waiting};
+            Ssh=last.Ssh,Orca=last.Orca,CanLogin=last.CanLogin,CanReceive=last.CanReceive,Remaining=last.Remaining,Waiting=last.Waiting};
     }
     internal async Task Change(string expected,bool connect)
     {

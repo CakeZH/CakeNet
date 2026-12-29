@@ -77,9 +77,9 @@ internal static partial class Checks
             pid=child.Id;
             var reply=child.Call(new{op="probe"});
             Assert(child.Alive&&reply.GetProperty("version").GetString()=="1.106.8"&&!reply.GetProperty("running").GetBoolean()&&
-                reply.GetProperty("protocol").GetInt32()==1&&reply.GetProperty("orca").GetBoolean()&&reply.GetProperty("routeRefresh").GetBoolean(),
-                "private helper handshake with embedded Orca support and tsnet only");
-            foreach(string command in new[]{"orcaStart","orcaStop","routeRefresh"})
+                reply.GetProperty("protocol").GetInt32()==1&&reply.GetProperty("orca").GetBoolean()&&reply.GetProperty("ssh").GetBoolean()&&reply.GetProperty("routeRefresh").GetBoolean(),
+                "private helper handshake with embedded Orca and SSH support, still offline");
+            foreach(string command in new[]{"orcaStart","orcaStop","sshStart","sshStop","routeRefresh"})
             {
                 bool deniedBeforeLogin=false;
                 try{child.Call(new{op=command});}catch(LinkRefusal){deniedBeforeLogin=true;}

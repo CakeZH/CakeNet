@@ -85,7 +85,8 @@ function meshPage(){
   if(data.status.active&&!data.status.ready){
     const stop=p?.embedded&&p.running?btn('断开互联','power','mesh-pause',p.session,'mini'):'';
     const orca=p?.orca?.active?btn('停止 Orca','unlink','mesh-orca-stop',p.session,'mini'):'';
-    return title+meshEmpty('shield-alert','互联已暂停',data.status.issue||'代理保护正在拦截外联。请先恢复网络。',orca+stop);
+    const ssh=p?.ssh?.active?btn('停止 SSH','unlink','mesh-ssh-stop',p.session,'mini'):'';
+    return title+meshEmpty('shield-alert','互联已暂停',data.status.issue||'代理保护正在拦截外联。请先恢复网络。',ssh+orca+stop);
   }
   const action=btn('打开官方客户端','external-link','mesh-client','','primary');
   const install=btn('前往官方下载','external-link','mesh-install','','primary');
@@ -96,7 +97,7 @@ function meshPage(){
     const current=p.running?pause:connect;
     const auth=p.canLogin?btn('在浏览器登录','external-link','mesh-auth',p.session,'primary'):'';
     const screens={
-      stopped:['network','内置 Tailscale',p.wasSaved?'连接后恢复已保存的设备身份。无需单独安装。':'无需另装客户端。登录同一账户即可使用 Orca 互联和文件互传。',connect],
+      stopped:['network','内置 Tailscale',p.wasSaved?'连接后恢复已保存的设备身份。无需单独安装。':'无需另装客户端。登录同一账户即可使用 Orca、内网 SSH 和文件互传。',connect],
       login:['key-round',p.canLogin?'登录 Tailscale':'正在获取登录地址',p.canLogin?'在浏览器中授权名为 cakenet 的设备。完成后，这里会自动更新。':'请稍候。若长时间没有变化，请断开后重试。',pause+auth],
       'blocked-login':['shield-alert','未能验证登录网址','为保护账户，没有打开这个网址。请断开重试或更新 CakeNet。',pause],
       approval:['shield','等待设备批准','请联系网络管理员批准这台设备，通过后这里会自动更新。',pause],
@@ -107,9 +108,9 @@ function meshPage(){
     const note=p.installed&&data.meshActive&&!data.embeddedActive?'已安装的 Tailscale 仍在连接。内置版会使用独立的设备身份。':'';
     return title+meshEmpty(...(screens[p.state]||screens.unavailable))+
       (note?tip(note,'notice','circle-alert'):'')+
-      `<div class="footnote mesh-safety">${ic('shield-check',16)}<span>${data.status.ready?'内置互联随代理连接，代理异常时暂停外联。':'内置网络只供 CakeNet 和你选定的 Orca 通道使用。'}<br>Mac 请保留官方 Tailscale。文件接收和 Orca 互联默认关闭。</span></div>`;
+      `<div class="footnote mesh-safety">${ic('shield-check',16)}<span>${data.status.ready?'内置互联随代理连接，代理异常时暂停外联。':'内置网络仅提供所选的设备功能。'}<br>Mac 请保留官方 Tailscale。文件接收、Orca 和内网 SSH 默认关闭。</span></div>`;
   }
-  const installedHint=p.installed?tip('使用 Orca 互联，请点右上角「使用内置版」。现有 Tailscale 连接会保留。','notice','link-2'):'';
+  const installedHint=p.installed?tip('使用 Orca 或内网 SSH，请点右上角「使用内置版」。现有 Tailscale 连接会保留。','notice','link-2'):'';
   if(data.status.ready&&!p.embedded&&p.state!=='running')
     return title+meshEmpty('network','使用内置互联','代理运行时可以直接登录内置 Tailscale。它有独立的设备身份。',btn('使用内置版','shuffle','mesh-source',p.session,'primary'));
   const prompts={
@@ -146,6 +147,7 @@ function meshPage(){
       ${seconds?`<div class="receive-note">${ic('shield-check',15)}允许同账户的个人设备发来文件。到时会自动停止接收。</div>`:''}
     </section>
     ${warnings?tip(warnings,'warn','circle-alert'):''}
+    ${sshPanel(p)}
     ${p.embedded?orcaPanel(p):p.items.some(d=>d.platform==='macOS')?installedHint:''}
     <div class="section-head">
       <div class="row"><h2>我的其他设备</h2>${tag(live+' 台在线')}</div>
@@ -164,7 +166,8 @@ function meshHelp(){
     <h3>1　两台电脑登录同一账户</h3>
     <p>代理开启时也能使用内置互联。Windows 上点「开始连接」，在官方网页完成登录。另一台电脑可用 CakeNet 或官方 Tailscale。Mac 请使用官方客户端。</p>
     <h3>2　刷新并测试</h3><p>在这里点「刷新」。找到对方后点「测试连接」。直连或中继都可用于加密通信。在线状态不代表远程服务已经开放。</p>
-    <h3>3　打开对方的 Orca 项目</h3><p>两边打开 Orca。Windows 在「内置版」找到在线的 Mac，点「Orca 互联」。要在 Mac 上操作 Windows 项目，勾选允许反向连接。首次使用按每个方向的「配对方法」操作。</p>
+    <h3>3　使用内网 SSH</h3><p>在内置版点「内网 SSH → 开启」。选定同一账户下的 Mac，填入获准使用的内网服务器 IPv4 地址，核对后复制命令到 Mac 终端。仅支持服务器端口 22，私钥留在 Mac。内网 SSH 和 Orca 可分别停止。</p>
+    <h3>4　打开对方的 Orca 项目</h3><p>两边打开 Orca。Windows 在「内置版」找到在线的 Mac，点「Orca 互联」。要在 Mac 上操作 Windows 项目，勾选允许反向连接。首次使用按每个方向的「配对方法」操作。</p>
     <details><summary>远程桌面与文件互传</summary><p>连接 Windows 远程桌面前，请确认对方已允许访问，并核对证书。内置版只支持指定功能，不接管其他程序。</p>
     <p>在 Tailscale 网络启用 Taildrop 后，点「发送文件」。对方使用 CakeNet 内置版时，请先点「接收文件」，10 分钟内可以收件。单个文件最多 2 GB。点击「收件箱」保存。</p></details>
     <details><summary>隐私与访问权限</summary>
@@ -174,6 +177,7 @@ function meshHelp(){
     </details></div>`,null,'知道了','primary',`<div class="grow">${btn('官方连接指南','external-link','mesh-instructions','','mini')}</div>`);
 }
 async function meshGo(action,key,button){
+  if(action.startsWith('ssh-'))return sshGo(action.slice(4),key,button);
   if(action.startsWith('orca-'))return orcaGo(action,key,button);
   if(action==='show'){
     if(meshUI.show)concealMesh();

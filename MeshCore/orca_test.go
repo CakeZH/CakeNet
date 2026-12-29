@@ -369,6 +369,10 @@ func testOrcaChannels(t *testing.T, control *testcontrol.Server, a, b, third *se
 	outgoing := fromPC()
 	defer outgoing.Close()
 	outWS := roundTrip(t, outgoing, orcaLocal)
+	sshLive := openFixtureSSH(t, ctx, a, b, third, q)
+	defer a.stopSSH()
+	checkFixtureSSH(t, sshLive)
+	sshBefore := a.ssh
 	beforeRefresh := a.orca
 	var oldRelays int64
 	if via != nil {
@@ -401,6 +405,16 @@ func testOrcaChannels(t *testing.T, control *testcontrol.Server, a, b, third *se
 		}
 		t.Log("displaced relay sessions reconnected via Xray while both Orca streams remained active")
 	}
+	if a.ssh != sshBefore {
+		t.Fatal("SSH listener replaced during proxy refresh")
+	}
+	checkFixtureSSH(t, sshLive)
+	if a.ssh.status()["connections"] != int32(1) {
+		t.Fatal("SSH stream count")
+	}
+	a.stopSSH()
+	closedFixtureSSH(t, sshLive)
+	t.Log("SSH survived the transport change and manual stop revoked the stream without stopping Orca")
 	t.Log("live Orca channels retained identity and traffic after the transport rebind")
 	view := a.orca.status()
 	if view["inbound"] != int32(1) || view["outbound"] != int32(1) || host.dials.Load() != 1 {
@@ -445,6 +459,8 @@ func testOrcaChannels(t *testing.T, control *testcontrol.Server, a, b, third *se
 	}
 	link := a.orca
 	protected := roundTrip(t, fromPC(), orcaLocal)
+	sshLive = openFixtureSSH(t, ctx, a, b, third, q)
+	checkFixtureSSH(t, sshLive)
 	info.OS = "linux"
 	node = node.Clone()
 	node.Hostinfo = info.View()
@@ -457,6 +473,16 @@ func testOrcaChannels(t *testing.T, control *testcontrol.Server, a, b, third *se
 	if link.status()["issue"] != "offline" || !host.stopped.Load() {
 		t.Fatal("incorrect shutdown state")
 	}
+	select {
+	case <-a.ssh.closed:
+	case <-time.After(6 * time.Second):
+		t.Fatal("changed Mac identity retained SSH")
+	}
+	closedFixtureSSH(t, sshLive)
+	if a.ssh.status()["issue"] != "offline" {
+		t.Fatal("unexpected SSH stop reason")
+	}
+	t.Log("device identity change revoked a live SSH session")
 	assertOrcaClosed(t, protected)
 	t.Log("changed peer identity automatically closed an active WebSocket")
 }

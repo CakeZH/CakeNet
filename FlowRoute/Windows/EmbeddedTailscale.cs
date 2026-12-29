@@ -7,7 +7,7 @@ internal sealed record ReceivedFile(string Name,long Size)
 internal sealed partial class EmbeddedTailscale : IMeshClient, IDisposable
 {
     private volatile LinkProcess? worker;
-    internal void Interrupt()=>worker?.Abort();
+    internal void Interrupt(){RevokeSsh("protection");worker?.Abort();}
     private MeshSnapshot last=MeshSnapshot.Unavailable("stopped");
     private readonly SemaphoreSlim gate=new(1,1);
     internal bool IsOpen=>worker is {Alive:true};
@@ -44,9 +44,9 @@ internal sealed partial class EmbeddedTailscale : IMeshClient, IDisposable
     internal static bool IsSignIn(string url)=>Regex.IsMatch(url,@"\Ahttps://login\.tailscale\.com/a/[A-Za-z0-9_-]{1,160}/?\z",RegexOptions.CultureInvariant);
     public async Task<MeshSnapshot> Read()
     {
-        if(!IsOpen)return last=MeshSnapshot.Unavailable("stopped");
-        try{return last=await Run(w=>w.Status());}
-        catch{return last=MeshSnapshot.Unavailable("unavailable");}
+        if(!IsOpen){RevokeSsh();return last=MeshSnapshot.Unavailable("stopped");}
+        try{return last=CheckSsh(await Run(w=>w.Status()));}
+        catch{RevokeSsh();return last=MeshSnapshot.Unavailable("unavailable");}
     }
     public async Task Toggle(bool connect)
     {
@@ -63,6 +63,10 @@ internal sealed partial class EmbeddedTailscale : IMeshClient, IDisposable
     }
     internal async Task Close()
     {
+        var closed=ssh;
+        closed?.Cancel();
+        if(closed!=null)await closed.Completion.ConfigureAwait(false);
+        ssh=null;
         await gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -121,6 +125,7 @@ internal sealed partial class EmbeddedTailscale : IMeshClient, IDisposable
     internal async Task Logout()
     {
         var q=Request("logout");
+        RevokeSsh();
         await Run(w=>w.Call(q));
         await Close();
     }
@@ -169,6 +174,7 @@ internal sealed partial class EmbeddedTailscale : IMeshClient, IDisposable
     }
     public void Dispose()
     {
+        RevokeSsh();
         worker?.Dispose();worker=null;
     }
 }

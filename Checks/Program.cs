@@ -20,6 +20,7 @@ internal static partial class Checks
     }
     static async Task Main(string[] args)
     {
+        if(args.Length==1&&args[0]=="--ssh-route"){SshRoutePreview();return;}
         if(args.Length==1&&args[0]=="--read-orca")
         {
             using var app=OrcaDesktop.Inspect();
@@ -41,6 +42,14 @@ internal static partial class Checks
         if(args.Contains("--embedded"))
         {
             await TestEmbedded();Console.WriteLine($"Passed {Count} embedded client checks.");return;
+        }
+        if(args.Contains("--ssh-cross"))
+        {
+            await SshDesktopCheck();Console.WriteLine($"Passed {Count} SSH integration checks.");return;
+        }
+        if(args.Contains("--ssh"))
+        {
+            await SshChecks(); Console.WriteLine($"Passed {Count} SSH checks.");return;
         }
         if(args.Contains("--mesh"))
         {
@@ -107,6 +116,7 @@ internal static partial class Checks
         }
         PolicyCases(config);
         await DeviceTests(config,view);
+        await SshChecks();
         await MeshTests();
         await TestEmbedded();
         await TestTraffic(config);

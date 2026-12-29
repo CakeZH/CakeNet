@@ -15,10 +15,16 @@ internal sealed partial class Controller : IDisposable
         // Watch runs on the pipe reader, even if the UI is busy transferring a file.
         // Only a supervisor failure needs this. A held session still blocks traffic,
         // and a deliberate switch-off unsubscribes before closing the pipe.
+        Link.RevokeSsh("protection");
         if(lostSupervisor)Link.Interrupt();
         ProtectionChanged?.Invoke();
     }
     internal bool Active=>device!=null;
+    internal Task ShareSsh(MeshPeer peer,SshRoute path,string user,bool alias)
+    {
+        if(Opening||Active&&!Ready)throw new InvalidOperationException("请等待代理网络恢复。");
+        return Link.StartSsh(peer,path,user,alias,device);
+    }
     internal bool Updating=>cancelFeeds!=null;
     internal bool Device=>Active;
     internal ProtectedMesh? InstalledProfile=>device?.Mesh;
@@ -127,12 +133,18 @@ internal sealed partial class Controller : IDisposable
             await Engine.CheckConfig(plan.Build(snapshot));
             if(shuttingDown)throw new OperationCanceledException();
             var session=new Tunnel();
+            Link.Broker?.Switching();
             await session.Open(plan);
             device=session;
             device.Changed+=NotifyChange;
             runningBytes=library.Resolve(Preferences.Source);
             notice="";
-            if(Ready)await RefreshLinkRoute();
+            if(Ready)
+            {
+                if(Link.Broker is {Active:true} broker)await broker.Attach(session);
+                await RefreshLinkRoute();
+            }
+            else Link.RevokeSsh("protection");
         }
         catch{Stop();throw;}
         finally{Opening=false;}
@@ -142,11 +154,13 @@ internal sealed partial class Controller : IDisposable
         if(Active)cancelFeeds?.Cancel();
         if(device!=null)
         {
+            Link.Broker?.Switching();
             device.Changed-=NotifyChange;
             device.Dispose();
-            if(device.CleanupPending)notice="网络保护进程仍在退出，暂时无法确认网络已恢复。请稍候并重新检查。";
+            if(device.CleanupPending){Link.RevokeSsh("protection");notice="网络保护进程仍在退出，暂时无法确认网络已恢复。请稍候并重新检查。";}
             device=null;
         }
+        Link.Broker?.Direct();
         runningBytes=null;
     }
     internal Task Apply(Config next)
@@ -171,7 +185,7 @@ internal sealed partial class Controller : IDisposable
     internal object Status()
     {
         Poll();
-        return new{active=Active,device=Active,ready=Ready,embeddedActive=Link.IsOpen,orca=Link.Orca,held=Held,issue=device?.Message??"",
+        return new{active=Active,device=Active,ready=Ready,embeddedActive=Link.IsOpen,orca=Link.Orca,ssh=Link.Ssh,held=Held,issue=device?.Message??"",
             feeds=FeedStatus(),pendingNode=NodePending(),notice};
     }
     internal object State()

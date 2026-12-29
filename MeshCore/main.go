@@ -25,15 +25,16 @@ import (
 )
 
 type request struct {
-	Pid                           uint32
-	Birth                         int64
-	Op, Peer, Address, Self, Name string
-	Owner, Size                   int64
-	Enable                        bool
+	Pid                                   uint32
+	Birth                                 int64
+	Op, Peer, Address, Self, Name, Broker string
+	Owner, Size                           int64
+	Enable                                bool
 }
 type result map[string]any
 type service struct {
 	orca    *orcaSession
+	ssh     *sshSession
 	dir     string
 	server  *tsnet.Server
 	client  *local.Client
@@ -64,6 +65,7 @@ func (m *service) start() error {
 	return nil
 }
 func (m *service) stop() {
+	m.stopSSH()
 	m.stopOrca()
 	dropgate.Set(false)
 	m.desktop.stop()
@@ -83,7 +85,7 @@ func validIdentity(lc *local.Client, ctx context.Context, q request) bool {
 func (m *service) process(q request, in *bufio.Reader, out io.Writer) (result, error) {
 	ok := result{"ok": true}
 	if q.Op == "probe" {
-		return result{"ok": true, "protocol": 1, "orca": true, "routeRefresh": true, "version": "1.106.8", "running": m.server != nil}, nil
+		return result{"ok": true, "protocol": 1, "orca": true, "ssh": true, "routeRefresh": true, "version": "1.106.8", "running": m.server != nil}, nil
 	}
 	if q.Op == "start" {
 		if err := m.start(); err != nil {
@@ -109,6 +111,7 @@ func (m *service) process(q request, in *bufio.Reader, out io.Writer) (result, e
 		}
 		b := statusView(st)
 		b["orca"] = m.orca.status()
+		b["ssh"] = m.ssh.status()
 		if st.BackendState == "Running" && live(st.Self) {
 			b["canReceive"] = st.Self.HasCap(nodecap.FileSharing)
 			if !st.Self.HasCap(nodecap.FileSharing) {
@@ -136,6 +139,7 @@ func (m *service) process(q request, in *bufio.Reader, out io.Writer) (result, e
 			return nil, noPeer
 		}
 		dropgate.Set(false)
+		m.stopSSH()
 		m.stopOrca()
 		if err := lc.Logout(ctx); err != nil {
 			return nil, err
@@ -149,6 +153,11 @@ func (m *service) process(q request, in *bufio.Reader, out io.Writer) (result, e
 		transport := sys.MagicSock.Get()
 		transport.Rebind()
 		transport.ReSTUN("default-route-changed")
+		return ok, nil
+	case "sshStart":
+		return m.sshCommand(ctx, q)
+	case "sshStop":
+		m.stopSSH()
 		return ok, nil
 	case "orcaStart":
 		return m.orcaCommand(ctx, q), nil

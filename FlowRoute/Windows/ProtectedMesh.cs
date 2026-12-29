@@ -11,7 +11,7 @@ internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
     internal const uint Start=0x64400000, End=0x647fffff;
     internal static bool CanOperate(string action,bool opening,bool active,bool ready,bool embedded,bool installed)
     {
-        if(action=="clear")return true;
+        if(action is "clear" or "ssh-stop")return true;
         if(opening)return false;
         if(!active)return true;
         if(!ready)return embedded&&action is "read" or "pause" or "orca-stop" or "reject";
@@ -102,9 +102,14 @@ internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
     // are emitted as a single CIDR, never as application-wide permit rules.
     internal IEnumerable<(uint Network,int Bits)> OutsidePeers()
     {
+        foreach(var range in Complement(Peers.Select(p=>((ulong)Number(p),1UL))))yield return range;
+    }
+    private static IEnumerable<(uint Network,int Bits)> Complement(IEnumerable<(ulong First,ulong Size)> omitted)
+    {
         ulong start=0;
-        foreach(ulong end in Peers.Select(p=>(ulong)Number(p)).Order().Append(1UL<<32))
+        foreach(var (end,count) in omitted.OrderBy(r=>r.First).Append((1UL<<32,0UL)))
         {
+            if(end<start||end+count>(1UL<<32))throw new InvalidDataException("网络保护范围无效。");
             while(start<end)
             {
                 ulong size=start==0?1UL<<32:start&(~start+1);
@@ -112,16 +117,24 @@ internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
                 yield return ((uint)start,32-System.Numerics.BitOperations.Log2(size));
                 start+=size;
             }
-            start=end+1;
+            start=end+count;
         }
     }
     internal static JsonArray LeakProtection(ProtectedMesh? plan)
     {
-        if(plan==null||plan.Peers.Length==0)return new JsonArray("all");
-        // Xray also blocks DNS and IPv6 even for private peers. The supervisor
-        // independently constrains every peer to its original interface.
+        // Xray owns a separate WFP sublayer. Keep its static denies for the
+        // whole address space except verified peers and private TCP/22.
+        // The supervisor independently blocks that last tuple at ALE even
+        // with no SSH session, before Xray starts and until it exits.
         var filters=new JsonArray("dns","[::/0]:all");
-        foreach(var (network,bits) in plan.OutsidePeers())filters.Add($"{Dotted(network)}/{bits}:all");
+        var omitted=(plan?.Peers??[]).Select(p=>((ulong)Number(p),1UL)).ToList();
+        foreach(var block in SshRoute.PrivateBlocks)
+        {
+            omitted.Add((Number(block.Address.ToString()),1UL<<(32-block.Length)));
+            foreach(string selector in new[]{"udp","icmp","tcp/1-21","tcp/23-65535"})
+                filters.Add($"{block.Text}:{selector}");
+        }
+        foreach(var (network,bits) in Complement(omitted))filters.Add($"{Dotted(network)}/{bits}:all");
         return filters;
     }
 }

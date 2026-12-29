@@ -36,17 +36,17 @@ internal sealed partial class Desktop
         void CheckMode()
         {
             if(!ProtectedMesh.CanOperate(action,app.Opening,app.Active,app.Ready,BuiltIn,CanUseInstalled))
-                throw new InvalidOperationException(app.Held?"代理保护已暂停外联。仍可停止 Orca 通道和断开内置互联。":
+                throw new InvalidOperationException(app.Held?"代理保护已暂停外联。仍可停止通道和断开内置互联。":
                     "网络正在切换或这条路径未获验证。请刷新，或使用内置 Tailscale。");
         }
         CheckMode();
         string key=args.TryGetProperty("key",out var value)?value.GetString()??"":"";
         if(key.Length>48)throw new InvalidOperationException("请刷新设备列表。");
         // Run native modal dialogs after the WebView2 message callback has returned.
-        if(action is "connect" or "pause" or "send" or "rdp" or "receive" or "inbox" or "logout" or "orca-start")await Task.Yield();
+        if(action is "connect" or "pause" or "send" or "rdp" or "receive" or "inbox" or "logout" or "orca-start" or "ssh-start")await Task.Yield();
         if(action is "connect" or "pause" or "source" or "auth" or "receive" or "reject" or "inbox" or "logout")
             if(!Devices.Matches(key))throw new InvalidOperationException("设备页面已更新，请刷新后重试。");
-        if(action is "auth" or "receive" or "reject" or "inbox" or "logout" or "orca-start" or "orca-stop" or "orca-address")
+        if(action is "auth" or "receive" or "reject" or "inbox" or "logout" or "orca-start" or "orca-stop" or "orca-address" or "ssh-start" or "ssh-stop" or "ssh-command")
             if(!BuiltIn||!app.Link.IsOpen)throw new InvalidOperationException("请先连接内置 Tailscale。");
         bool Confirm(string title,string text)=>MessageBox.Show(this,text,"CakeNet  ·  "+title,MessageBoxButton.OKCancel,
             MessageBoxImage.Warning,MessageBoxResult.Cancel)==MessageBoxResult.OK;
@@ -55,6 +55,35 @@ internal sealed partial class Desktop
             switch(action)
             {
                 case "read":return await Links();
+                case "ssh-start":
+                {
+                    if(app.Link.SharingSsh)throw new InvalidOperationException("请先停止现有的 SSH 通道。");
+                    var mac=await Devices.Verify(key);
+                    if(mac.Platform!="macOS")throw new InvalidOperationException("请先选择同一账户下在线的 Mac。");
+                    string target=SshRoute.Check((args.GetProperty("target").GetString()??"").Trim());
+                    bool alias=args.TryGetProperty("alias",out var kind)&&kind.ValueKind==JsonValueKind.True;
+                    string login=SshCommand.Profile((args.GetProperty("login").GetString()??"").Trim(),alias);
+                    var path=SshRoute.Capture(target);
+                    if(!Confirm("临时允许内网 SSH",
+                        "仅允许 "+mac.Name+"（"+mac.Address+"）经此电脑连接 "+target+":22 吗？\n\n"+
+                        "Mac 使用 CakeNet 专用端口 2222。Windows 会通过当前内网直连这台服务器，即使已开启全部代理。服务器会看到这台 Windows 的内网地址。\n\n"+
+                        "请确认已获网络和服务器所有者授权。Mac 仍需自行验证主机并登录。最长 8 小时，可从托盘随时停止。"))return null;
+                    mac=await Devices.Verify(key);
+                    CheckMode();
+                    if(!path.Current())throw new InvalidOperationException("内网路径已变化，请重新确认。");
+                    await app.ShareSsh(mac,path,login,alias);
+                    return await Links();
+                }
+                case "ssh-stop":
+                    await app.Link.StopSsh();
+                    return await Links();
+                case "ssh-command":
+                {
+                    var mac=await Devices.Verify(key);
+                    CheckMode();
+                    Clipboard.SetDataObject(SshCommand.ForClipboard(app.Link.MacCommand(mac)),true);
+                    return true;
+                }
                 case "orca-start":
                 {
                     bool share=args.TryGetProperty("share",out var enabled)&&enabled.ValueKind==JsonValueKind.True;
@@ -134,7 +163,7 @@ internal sealed partial class Desktop
                         else
                         {
                             if(!app.Link.IsOpen)return await Links();
-                            if(!Confirm("断开内置互联","这会结束 CakeNet 的设备连接、Orca 通道和文件传输。下次可使用保存的身份连接，已安装客户端不受影响。"))return null;
+                            if(!Confirm("断开内置互联","这会结束 CakeNet 的设备连接、内网 SSH、Orca 通道和文件传输。下次可使用保存的身份连接，已安装客户端不受影响。"))return null;
                             await app.Link.Close();
                         }
                         return await Links();

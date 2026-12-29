@@ -15,7 +15,7 @@ internal sealed partial class Desktop : Window
     private readonly Controller app=new();
     private readonly Forms.NotifyIcon? tray;
     private readonly Forms.ToolStripMenuItem? stopItem;
-    private readonly Forms.ToolStripMenuItem? orcaItem;
+    private readonly Forms.ToolStripMenuItem? orcaItem,sshItem;
     private readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(3)};
     private readonly SemaphoreSlim gate=new(1,1);
     private bool exiting,wasReady;
@@ -58,6 +58,7 @@ internal sealed partial class Desktop : Window
             menu.Items.Add("打开 CakeNet",null,(_,_)=>ShowMain());
             stopItem=(Forms.ToolStripMenuItem)menu.Items.Add("关闭代理",null,async(_,_)=>await StopNow());
             orcaItem=(Forms.ToolStripMenuItem)menu.Items.Add("停止 Orca 互联",null,async(_,_)=>await EndOrcaLink());
+            sshItem=(Forms.ToolStripMenuItem)menu.Items.Add("停止内网 SSH",null,async(_,_)=>await EndSshLink());
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("退出",null,(_,_)=>{exiting=true;Close();});
             tray=new(){Text="CakeNet · 代理已关闭",Icon=icon,Visible=true,ContextMenuStrip=menu};
@@ -75,7 +76,7 @@ internal sealed partial class Desktop : Window
             try
             {
                 app.Poll();
-                if(app.Link.Orca?.Active==true)await app.Link.Read();
+                if(app.Link.Orca?.Active==true||app.Link.SharingSsh)await app.Link.Read();
                 RefreshTray();
             }
             catch{ }
@@ -121,9 +122,27 @@ internal sealed partial class Desktop : Window
         wasReady=app.Ready;
         string status=!app.Active?"代理已关闭":app.Held?"外联已暂停":"代理已开启";
         bool live=app.Link.Orca?.Active==true;
-        tray.Text="CakeNet · "+status+(live&&!app.Held?" · Orca 通道已开启":"");
+        bool sharing=app.Link.SharingSsh;
+        if(sshItem!=null)sshItem.Visible=sharing;
+        tray.Text="CakeNet · "+status+(live&&!app.Held?" · Orca 通道已开启":"")+(sharing?" · 内网 SSH 已开启":"");
         if(orcaItem!=null)orcaItem.Visible=live;
         stopItem.Enabled=app.Active;
+    }
+    private async Task EndSshLink()
+    {
+        // Revocation may not wait for a pending transfer or native dialog.
+        var broker=app.Link.Broker;
+        broker?.Cancel();
+        RefreshTray();
+        await gate.WaitAsync();
+        try
+        {
+            if(broker!=null&&ReferenceEquals(app.Link.Broker,broker))await app.Link.StopSsh();
+            RefreshTray();
+            surface.CoreWebView2?.PostWebMessageAsJson("""{"event":"refresh"}""");
+        }
+        catch{MessageBox.Show(this,"已请求停止 SSH。请刷新设备状态。","CakeNet");}
+        finally{gate.Release();}
     }
     private async Task EndOrcaLink()
     {
@@ -197,7 +216,7 @@ internal sealed partial class Desktop : Window
             {
                 string uri=e.Request.Uri;
                 string file=uri==Origin?"index.html":uri.StartsWith(Origin,StringComparison.Ordinal)?uri[Origin.Length..]:"";
-                var stream=file is "index.html" or "app.css" or "app.js" or "icons.js" or "latency.js" or "library.js" or "library.css" or "mesh.js" or "mesh.css" or "orca.js" or "orca.css" or "split.js" or "split.css" or "App.ico" or "Ink.ico" or "Cedar.ico" or "Clay.ico" or "Classic.ico"
+                var stream=file is "index.html" or "app.css" or "app.js" or "icons.js" or "latency.js" or "library.js" or "library.css" or "mesh.js" or "mesh.css" or "orca.js" or "orca.css" or "ssh.js" or "ssh.css" or "split.js" or "split.css" or "App.ico" or "Ink.ico" or "Cedar.ico" or "Clay.ico" or "Classic.ico"
                     ? Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowRoute.UI."+file):null;
                 string mime=file.EndsWith(".js")?"text/javascript":file.EndsWith(".css")?"text/css":file.EndsWith(".ico")?"image/x-icon":"text/html";
                 e.Response=env.CreateWebResourceResponse(stream,stream==null?404:200,stream==null?"Not Found":"OK",

@@ -45,6 +45,10 @@ try{
     if($Test) {
         go test -modfile "$modfile" -mod=readonly -tags "$tags" -overlay "$overlay" -trimpath -buildvcs=false -timeout 140s -count=1 -v ./...
         if($LASTEXITCODE){throw 'Local embedded network tests failed.'}
+        # Separate test binary, never embedded or distributed. This lets the
+        # .NET checks verify named-pipe identities in both directions.
+        go test -c -modfile "$modfile" -mod=readonly -tags "$tags" -overlay "$overlay" -trimpath -buildvcs=false -o (Join-Path $deps 'CakeNet.Ssh.test.exe') .
+        if($LASTEXITCODE){throw 'Cross-process test build failed.'}
     }
     go build -modfile "$modfile" -mod=readonly -tags "$tags" -overlay "$overlay" -trimpath -buildvcs=false -ldflags '-s -w' -o (Join-Path $deps 'CakeNet.Link.exe') .
     if($LASTEXITCODE){throw 'Embedded network host compilation failed.'}

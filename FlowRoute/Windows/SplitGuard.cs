@@ -48,19 +48,20 @@ internal sealed partial class TrafficGuard
 
     internal static Filter Definition(GuardRule rule,Guid sub,IntPtr name,uint count,IntPtr pointer)
     {
+        if(rule.SshOnly)CheckSshPermit(rule,count);
         if(rule.CoreOnly&&(rule.Layer!=ConnectV4||count!=3||rule.Conditions.Length!=3||
             !rule.Conditions.Any(c=>c.Field==AppId&&c.Match==Equal&&c.Data.Type==ByteBlob&&c.Data.Value!=0)||
             !rule.Conditions.Any(c=>c.Field==InterfaceIndex&&c.Match==Equal&&c.Data.Type==U32&&c.Data.Value is >0 and <=int.MaxValue)||
             !rule.Conditions.Any(c=>c.Field==Protocol&&c.Match==Equal&&c.Data.Type==U8&&c.Data.Value is 6 or 17)))
             throw new InvalidDataException("无效的分流程序过滤条件。");
         return new Filter{Key=Guid.NewGuid(),Name=name,Layer=rule.Layer,SubLayer=sub,
-            Action=rule.CoreOnly?SoftPermit:Block,Count=count,Conditions=pointer,
-            Weight=rule.Layer==ConnectV4||rule.Layer==AcceptV4?new(){Type=U8,Value=rule.CoreOnly?15ul:1ul}:default};
+            Action=rule.CoreOnly||rule.SshOnly?SoftPermit:Block,Count=count,Conditions=pointer,
+            Weight=rule.SshOnly?new(){Type=U8,Value=15}:rule.Layer==ConnectV4||rule.Layer==AcceptV4?new(){Type=U8,Value=rule.CoreOnly?15ul:1ul}:default};
     }
 
     internal void Selective(int tun,TunnelPlan plan,int physical,string verifiedImage)
     {
         if(!plan.Selective)throw new InvalidOperationException();
-        WithImageId(verifiedImage,id=>Replace(Rules(tun,IPAddress.Parse(plan.Endpoint),plan.First.Port,plan.Mesh,physical,id)));
+        WithImageId(verifiedImage,id=>Replace(Rules(tun,IPAddress.Parse(plan.Endpoint),plan.First.Port,plan.Mesh,physical,id).Concat(PrivateDenies(tun))));
     }
 }

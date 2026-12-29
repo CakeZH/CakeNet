@@ -1,4 +1,4 @@
-# CakeNet 0.10.0-preview.1 使用手册
+# CakeNet 0.11.0-preview.1 使用手册
 
 Windows 10 / 11 x64。解压后运行 CakeNet.exe。程序包含 .NET、Xray 和 Tailscale 的应用内互联核心，界面依赖系统的 Edge WebView2 运行时。程序本身未签名。仅在需要开启代理时请求管理员权限。
 
@@ -43,7 +43,7 @@ Windows 10 / 11 x64。解压后运行 CakeNet.exe。程序包含 .NET、Xray 和
 4. 点对方旁边的「测试连接」。直连或中继表示设备网络有回应。在线状态和测试结果都不能保证具体远程服务已开放。
 5. 「断开互联」只结束内置连接，保留加密的登录状态。退出 CakeNet 也会结束内置连接。下次点「连接 Tailscale」恢复。如果需要换账户，请先处理收件箱中的文件，再点「退出内置账户」。
 
-内置版采用 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，无需单独安装 Windows Tailscale、注册服务或提高权限。它只承载 CakeNet 提供的功能和你单独开启的 Orca 通道。其他应用和系统 DNS 仍由 Windows 管理。不会把两个局域网合并，不转发二层广播，也不会替你开启共享、系统远程登录或公网服务。
+内置版采用 [Tailscale tsnet](https://tailscale.com/docs/features/tsnet)，无需单独安装 Windows Tailscale、注册服务或提高权限。Orca 互联和内网 SSH 需要分别开启，可以同时使用。其他应用和系统 DNS 仍由 Windows 管理。不会把两个局域网合并，不转发二层广播，也不会替你开启共享、系统远程登录或公网服务。
 
 ### 用 Windows 和 Mac 互相操作 Orca 项目
 
@@ -67,6 +67,25 @@ Windows 只需 CakeNet 和官方 Orca 桌面版。Mac 保留官方 Tailscale 和
 
 可对照 [Orca 官方远程服务器指南](https://orca.dev/docs/remote-servers)、[对应版本的配对说明](https://github.com/stablyai/orca/blob/v1.4.316/docs/site/content/docs/remote-servers.mdx) 和 [Orca 网络监听行为](https://github.com/stablyai/orca/blob/v1.4.316/src/main/runtime/rpc/server/runtime-rpc-network-exposure.ts)。
 
+### 用 Mac 登录内网 SSH 服务器
+
+从 0.11 开始，Mac 可以通过 Windows 上的 CakeNet 登录一台获准访问的内网 SSH 服务器。Mac 和服务器直接进行 SSH 身份验证。Windows 无需开启 OpenSSH Server，也无需导入 Mac 的密钥。Orca 的 6768 端口仍只用于 Orca。
+
+**连接前**，请确认获准从外部设备经这台 Windows 访问服务器。Windows 应能通过单一 Wi-Fi 或有线网络到达目标 TCP 22，两台电脑保持唤醒。Mac 使用同一账户下已批准、未打标签的 Tailscale 设备。若网络策略限制设备访问，请由管理员核对这台 Mac 到 CakeNet 设备的 TCP 2222 权限。无需向局域网或公网开放端口。
+
+1. 在 Windows 打开「设备互联」，连接「内置 Tailscale」。在「内网 SSH」点「开启」，选中自己的在线 Mac。
+2. 填入**服务器的内网 IPv4**。若平时用 `ssh lab-server`，可先在 Mac 终端运行 `ssh -G lab-server`，在本机查看 `hostname` 和 `port`。若显示域名，请向管理员确认服务器的内网 IPv4。不要在这里填别名、Windows 地址或 Tailscale 的专用地址。
+3. 在「Mac 登录方式」选择「已有 SSH 别名」，只填 `lab-server`。也可选「服务器用户名」，留空时使用 Mac 的默认登录配置。点「核对并开启」，核对设备和目标后确认。
+4. 点击「复制 SSH 命令」，通过可信方式传到指定 Mac，在终端运行。命令中包含地址和所填名称，请勿公开。初次连接请通过独立可信渠道核对**内网服务器**的主机密钥指纹。出现密钥变更警告时先停止连接，核实原因。登录凭据只交给 Mac 上的 SSH 客户端。
+5. 用完在「内网 SSH」点「停止」，或在 Windows 托盘点「停止内网 SSH」。停止会断开现有连接。退出程序、断开内置互联或达到 8 小时上限也会停止。关闭窗口可能只会最小化到托盘。
+
+| 常见问题 | 说明 |
+| --- | --- |
+| 代理开着能用吗 | 两种代理范围都支持。内置互联仍随代理联网。经确认的服务器连接单独走 Windows 物理网卡，服务器看到的是 Windows 一侧的来源地址。切换代理可能导致重连，保护暂停、设备身份或网络路径变化后需重新核对并开启。 |
+| 支持哪些目标 | 同时仅限一台 Mac、一台服务器、最多 6 条 SSH 连接。只支持 `10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16` 内的单个 IPv4，末段不能为 0 或 255。拒绝本机、已知网关、已知 DNS、路由不明或经其他 VPN 的目标。 |
+| 已显示「等待 Mac 连接」 | 通道已开启。只有指定 Mac 发起 SSH 连接后，Windows 才尝试连接服务器。「有连接」只表示 SSH 通道已建立，登录仍取决于服务器。若提示未回应，请核实服务器是否使用标准 SSH 2.0、端口 22 和当前内网路径。 |
+| 会改 Mac 的 SSH 配置吗 | 命令保留别名中的用户名和密钥设置，覆盖本次连接地址、端口与旧跳板设置，关闭连接复用、端口转发、代理转发和 X11 转发。通过 [HostKeyAlias](https://man.openbsd.org/ssh_config#HostKeyAlias) 按服务器地址核对主机密钥。CakeNet 不修改 `~/.ssh/config`，首次信任密钥时 OpenSSH 可能更新 `known_hosts`。 |
+
 ### 收发文件
 
 - [Taildrop](https://tailscale.com/docs/features/taildrop) 处于公开测试阶段。若还没有开启，网络管理员可在官方管理后台 General 页面检查 Send Files。CakeNet 不会代为开通。即使常规访问策略限制了设备间的连接，同账户的个人设备之间仍可能通过它传送文件。
@@ -79,11 +98,11 @@ Windows 只需 CakeNet 和官方 Orca 桌面版。Mac 保留官方 Tailscale 和
 - 已允许远程桌面的 Windows 目标可用[系统客户端](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc)连接。内置版使用仅限本机的一次性端口，核对本次启动的系统客户端进程，转到对方的 3389 端口。新会话会替换已有的内置会话。接收端需已配置可通过 Tailscale 访问的远程服务。只在对方运行 CakeNet 不会开放远程桌面。请核对对方证书和身份，无法确认时取消。
 - 显示专用地址后，45 秒、窗口失焦或刷新都会重新隐藏。复制的内容可能留在系统剪贴板历史里。内置专用地址只代表独立的应用内设备。其他应用要直接使用整机专用网络时，可使用[已安装的官方客户端](https://tailscale.com/docs/how-to/connect-to-devices)。
 
-### 同时使用代理和 Orca
+### 同时使用代理和设备互联
 
 用内置版时，先开代理和先连设备都可以。在「设备互联」看到「代理已开启」后，选择在线的 Mac，点「Orca 互联」。代理开启期间，内置 Tailscale 通过所选节点联网。切换代理时，连接可能短暂中断，恢复后可点「测试连接」确认。如果节点不支持 UDP，能否使用中继取决于它能否到达 Tailscale 的服务。
 
-「外联已暂停」表示代理保护正在拦截连接。这时仍可停止 Orca 通道、断开内置互联。手动关闭代理后，保留的内置互联会改用 Windows 默认网络。如果不希望设备在默认网络下继续联网，请先断开互联。
+「外联已暂停」表示代理保护正在拦截连接。这时内网 SSH 会停止，仍可停止 Orca 通道、断开内置互联。手动关闭代理后，保留的内置互联会改用 Windows 默认网络。如果不希望设备在默认网络下继续联网，请先断开互联。
 
 遇到 Windows 防火墙提示时，请核对程序名和路径。内置组件名为 CakeNet.Link- 加版本摘要，保存在本机数据目录的 PersonalLink\Runtime 下。只授权可信程序所需的网络，保持系统防火墙开启。开启代理时的管理员授权是另一项操作。
 
@@ -123,7 +142,7 @@ Windows 只需 CakeNet 和官方 Orca 桌面版。Mac 保留官方 Tailscale 和
 
 ## 开启代理后
 
-- 两种代理范围都采用 [Xray TUN](https://xtls.github.io/en/config/inbounds/tun.html) 和临时 Windows 网络过滤规则。全部代理把普通 IPv4 外联交给节点。按需代理由内核依照规则选择节点或物理网络。两者都阻止本机 IPv6 外联。已核验的设备通信按上方说明处理。首个节点需要能解析到公网 IPv4，不支持本地中转或与 DNS 保护冲突的地址与端口。部分局域网设备、公司 VPN、虚拟机、入站连接和仅支持 IPv6 的服务可能暂时无法使用。
+- 两种代理范围都采用 [Xray TUN](https://xtls.github.io/en/config/inbounds/tun.html) 和临时 Windows 网络过滤规则。全部代理把普通 IPv4 外联交给节点。按需代理由内核依照规则选择节点或物理网络。两者都阻止本机 IPv6 外联。已核验的设备通信按上方说明处理。主动授权的内网 SSH 目标仍经物理网卡连接。首个节点需要能解析到公网 IPv4，不支持本地中转或与 DNS 保护冲突的地址与端口。部分局域网设备、公司 VPN、虚拟机、入站连接和仅支持 IPv6 的服务可能暂时无法使用。
 - 首跳是域名时，连接前会按 [Cloudflare 加密 DNS 接口](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/) 向 1.1.1.1 查询它的 IPv4 地址。解析方可见来源和该域名。此步骤失败会停止开启。首跳已经是 IPv4 地址时跳过。
 - 进入代理网卡的普通 TCP / UDP 53 端口查询由内核接管。发往设备专用地址段的请求不会交给公网代理解析。按需代理会给选中的网站分配临时地址，用于保留域名。需要查询真实地址时，内核通过代理使用 Cloudflare DNS over HTTPS。开启时及之后约每分钟，经专用网卡查询 example.com 做连通性检查。应用自带的加密解析也会按连接规则选择出口，可能经本地访问其自选解析服务。
 - 专用网卡、路由、过滤规则和加密解析通过检查后才显示已开启。保护进程仍在运行时，如果内核退出、路由异常或连续检测失败，界面会提示「外联已暂停」。点「关闭代理」解除限制，换一个可用节点再开启。连接建立前或授权取消时，原网络仍然可用。

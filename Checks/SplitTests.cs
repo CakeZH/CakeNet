@@ -30,7 +30,7 @@ internal static partial class Checks
         var routing=raw["routing"]!["rules"]!.AsArray();
         Assert(outs[0]!["protocol"]!.ToString()=="blackhole"&&outs.Count(o=>o!["protocol"]!.ToString()=="freedom")==1&&
             outs.Last()!["settings"]!["targetStrategy"]!.ToString()=="ForceIPv4"&&
-            raw["inbounds"]![0]!["settings"]!["autoSystemWfpBlockLeak"]![0]!.ToString()=="all",
+            LeakCoverage(raw["inbounds"]![0]!["settings"]!["autoSystemWfpBlockLeak"]!),
             "one guarded direct outbound with full Xray operating-system protection");
         Assert(routing[0]!["outboundTag"]!.ToString()=="proxy"&&routing[2]!["outboundTag"]!.ToString()=="dns-out"&&
             routing[^1]!["outboundTag"]!.ToString()=="proxy"&&routing[^2]!["outboundTag"]!.ToString()=="local"&&

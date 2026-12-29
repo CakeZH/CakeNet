@@ -56,14 +56,13 @@ internal static partial class Checks
             "privileged side reconstructs an identical restricted plan");
         var root=JsonNode.Parse(config)!;
         var leak=root["inbounds"]![0]!["settings"]!["autoSystemWfpBlockLeak"]!.AsArray();
-        Assert(leak.Count==34&&leak[0]!.ToString()=="dns"&&leak[1]!.ToString()=="[::/0]:all"&&
+        Assert(LeakCoverage(leak,peer)&&
             !config.Contains("freedom")&&root["routing"]!["rules"]![1]!["outboundTag"]!.ToString()=="deny",
-            "Xray strictly protects all but one private peer and retains DNS, IPv6 and stale-route rejection");
+            "Xray protects non-delegated ranges and retains DNS, IPv6 and stale-route rejection");
         await Engine.CheckConfig(config);
         Assert(true,"actual bundled Xray accepts the combined TUN and Windows Tailscale profile");
-        Assert(ProtectedMesh.LeakProtection(null).ToJsonString()=="[\"all\"]"&&
-            ProtectedMesh.LeakProtection(profile with{Peers=[]}).ToJsonString()=="[\"all\"]",
-            "no change to the maximum Xray guard for tsnet or empty peer set");
+        Assert(LeakCoverage(ProtectedMesh.LeakProtection(null))&&LeakCoverage(ProtectedMesh.LeakProtection(profile with{Peers=[]})),
+            "empty peer sets retain coverage for all addresses including tailnet IPs");
 
         // Validate the exact partition of the entire address space, including
         // non-consecutive neighbors, CGNAT boundaries and total cardinality.

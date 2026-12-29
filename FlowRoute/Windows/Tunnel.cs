@@ -5,7 +5,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 namespace FlowRoute;
 
-internal sealed class Tunnel : IDisposable
+internal sealed partial class Tunnel : IDisposable
 {
     [DllImport("kernel32.dll")] private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe,out int pid);
     [DllImport("kernel32.dll")] private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out int pid);
@@ -75,13 +75,15 @@ internal sealed class Tunnel : IDisposable
         {
             while(await pipe.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)==1)
             {
+                if(buffer[0] is Granted or Refused){Reply(buffer[0]==Granted);continue;}
                 if(buffer[0]!=ProtectionLost)break;
                 state=ProtectionLost;
+                Reply(false);
                 Changed?.Invoke(false);
             }
         }
         catch(Exception e) when(e is IOException or InvalidOperationException or OperationCanceledException){ }
-        finally{state=Stopped;Changed?.Invoke(true);}
+        finally{state=Stopped;Reply(false);Changed?.Invoke(true);}
     }
     public void Dispose()
     {
@@ -185,7 +187,8 @@ internal sealed class Tunnel : IDisposable
             foreach(string key in new[]{"SystemRoot","SystemDrive","WINDIR","TEMP","TMP"})
                 start.Environment[key]=Environment.GetEnvironmentVariable(key);
             start.Environment["PATH"]=Environment.SystemDirectory;
-            var disconnected=pipe.ReadAsync(new byte[1].AsMemory()).AsTask();
+            var requests=new SocketRequests(pipe);
+            var disconnected=requests.Listen();
             var parentExit=parent.WaitForExitAsync();
             Task stop=Task.WhenAny(disconnected,parentExit);
             using var guard=new TrafficGuard();
@@ -229,11 +232,28 @@ internal sealed class Tunnel : IDisposable
                         if(proc.HasExited||!guard.Healthy()||CurrentTunnel(plan.Mesh,physical)?.Index!=tun.Index)
                             throw new IOException();
                     }
-                    await pipe.WriteAsync(new byte[]{Connected});
-                    failure=ProtectionLost;
-                    await MonitorSession(stop,coreExit,
-                        ()=>CurrentTunnel(plan.Mesh,physical)?.Index==tun.Index&&guard.Healthy(),
-                        token=>ProtectedDns.Check(tun.Index,token));
+                    var original=TunnelPlan.Base(snapshot);
+                    requests.Enable(grant=>{
+                        if(grant!=null)
+                        {
+                            if(!grant.Valid||grant.Index!=original.Index||!original.Addresses.Contains(grant.Source))return false;
+                            var path=SshRoute.Capture(grant.Target);
+                            if(!grant.Matches(path)||path.Nic!=original.Id||proc.HasExited||
+                               !snapshot.Routes.Any(r=>r.Nic==original.Id&&r.Network=="0.0.0.0/0"&&r.Gateway==path.DefaultGateway)||
+                               CurrentTunnel(plan.Mesh,physical)?.Index!=tun.Index)return false;
+                        }
+                        guard.SessionSockets(tun.Index,plan,original,exe,grant);
+                        return guard.Healthy();
+                    });
+                    try
+                    {
+                        await pipe.WriteAsync(new byte[]{Connected});
+                        failure=ProtectionLost;
+                        await MonitorSession(stop,coreExit,
+                            ()=>requests.Intact()&&CurrentTunnel(plan.Mesh,physical)?.Index==tun.Index&&guard.Healthy(),
+                            token=>ProtectedDns.Check(tun.Index,token));
+                    }
+                    finally{requests.Disable();}
                 }
                 finally
                 {

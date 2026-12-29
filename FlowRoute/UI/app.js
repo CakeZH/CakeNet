@@ -159,7 +159,7 @@ function homePage(){
       ${ic(icon,21)}<div><h3>${title}</h3><p>${detail}</p></div></div>`).join('')}</section>
     <div class="home-links">
       <button class="card privacy-link" ${label('page','mesh')}>${plate('network','teal',21)}
-        <span class="pair grow"><strong>设备互联</strong><small>${s.held?'代理保护中 · 互联已暂停':data.status.orca?.active?'Orca 通道已开启':data.embeddedActive?'内置 Tailscale 正在运行':data.meshActive?'Tailscale 已连接 · Orca 互联':'Orca 互联 · 文件互传'}</small></span>${ic('arrow-right',16,'blue')}
+        <span class="pair grow"><strong>设备互联</strong><small>${s.held?'代理保护中 · 互联已暂停':s.ssh?.active?(s.orca?.active?'Orca 和内网 SSH 已开启':'内网 SSH 已开启'):s.orca?.active?'Orca 通道已开启':data.embeddedActive?'内置 Tailscale 正在运行':data.meshActive?'Tailscale 已连接 · Orca 互联':'Orca 互联 · 文件互传'}</small></span>${ic('arrow-right',16,'blue')}
       </button>
       <button class="card privacy-link" ${label('page','privacy')}>${plate('fingerprint','purple',22)}
         <span class="pair grow"><strong>IP 纯净度</strong><small>检查出口、信誉与隐私泄露</small></span>${ic('arrow-right',16,'blue')}
@@ -374,6 +374,7 @@ function confirmStart(){
   modal('开启代理',tip(selective()?'按需代理 · '+selectedTitle()+'。只有命中代理规则的应用和网站使用此节点。':'全机将使用「'+selectedTitle()+'」。请在 Windows 弹窗中允许管理员权限。','','shield-check')+
     (selective()?'<p><strong>其他应用和网站默认走本地，可以看到本地公网 IP。</strong> 部分浏览器会隐藏域名，可能无法匹配网站。需要隐藏本地出口时，请使用「全部代理」。</p>':'')+
     `<p>将通过所选节点加密查询 DNS，并拦截本机 IPv6 外联。部分局域网设备和只支持 IPv6 的服务可能无法访问。</p>
+    ${data.status.ssh?.active?'<p>已授权的内网 SSH 继续走本机内网，不经过代理节点。</p>':''}
     ${data.meshActive?'<p>设备互联可同时使用。内置版会随代理切换网络，已安装版仅保留已核验设备的专用地址。切换时可能短暂重连。</p>':''}
     <p>节点域名会在连接前交给 Cloudflare 加密解析。连接后约每分钟通过代理检查一次 DNS。出现异常时会拦截外联，点「关闭代理」恢复默认网络。</p>`,
     ()=>setPower(true),'确认开启');
@@ -509,7 +510,7 @@ async function poll(){
   }
   if(dlg.open&&$('.orca-guide',dlg)&&!s.orca?.active){dlg.close();await refresh();return}
   if(dlg.open)return;
-  if(JSON.stringify(before.orca)!==JSON.stringify(s.orca)&&(page==='mesh'||page==='home')){await refresh();return}
+  if((JSON.stringify(before.orca)!==JSON.stringify(s.orca)||JSON.stringify(before.ssh)!==JSON.stringify(s.ssh))&&(page==='mesh'||page==='home')){await refresh();return}
   data.status=s;
   if(before.feeds?.serial!==s.feeds?.serial||before.feeds?.active!==s.feeds?.active||s.feeds?.revision!==data.library?.revision||before.pendingNode!==s.pendingNode){
     await refresh();if(s.feeds?.message)toast(s.feeds.message);

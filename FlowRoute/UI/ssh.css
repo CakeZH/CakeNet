@@ -1,0 +1,17 @@
+.ssh-panel{margin-top:14px;padding:16px 22px}
+.ssh-main{display:flex;align-items:center;gap:13px}
+.ssh-main>.ico{width:34px;height:34px;border-radius:10px;flex:none}
+.ssh-title{gap:9px}
+.ssh-title h2{font-size:16px}
+.ssh-main p,.ssh-hint{font-size:12px;line-height:1.6}
+.ssh-main p{margin-top:4px}
+.ssh-hint{border-top:1px solid #eaf0f7;padding-top:10px;margin-top:12px}
+.ssh-panel .tip{margin-top:10px}
+.ssh-panel [data-go=mesh-ssh-stop]:hover{background:#fff6f6;border-color:#f4d6dd;color:var(--red)}
+.ssh-fields{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:12px}
+.ssh-login{display:grid;grid-template-columns:144px minmax(0,1fr);gap:10px}
+.ssh-port{background:#f2f5fa;border:1px solid #e2e8f2;border-radius:9px;display:flex;align-items:center;padding:0 13px;flex:1;color:#526382;font-variant-numeric:tabular-nums}
+.ssh-choose small{font-weight:400;color:var(--muted);margin-left:6px}
+.ssh-private input{-webkit-text-security:disc}
+@media(max-width:1010px){.ssh-panel{padding:14px 16px}.ssh-main{gap:9px}.ssh-main .actions{gap:6px}}
+@media(max-height:665px){.ssh-choose.stack{gap:11px}.ssh-panel{padding-block:11px}}

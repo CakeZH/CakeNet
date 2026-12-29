@@ -3,9 +3,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace FlowRoute;
 
-// A second dynamic WFP session belongs to the supervisor. The locked and full
-// profiles only block. Split routing adds a scoped application exception inside
-// this sublayer. All changes are atomic and temporary.
+// The supervisor owns a second dynamic WFP session. Locked profiles only
+// block. Once healthy, split routing and confirmed SSH sockets can use
+// soft permits inside this sublayer. All changes are atomic and temporary.
 internal sealed partial class TrafficGuard:IDisposable
 {
     internal static readonly Guid V4=new("09e61aea-d214-46e2-9b21-b26b0b2f28c8");
@@ -37,7 +37,7 @@ internal sealed partial class TrafficGuard:IDisposable
             Low=new(){Type=U8,Value=low};High=new(){Type=U8,Value=high};
         }
     }
-    internal sealed record GuardRule(Guid Layer,Condition[] Conditions,Interval? ProtocolInterval=null,IpMask? RemoteMask=null,bool CoreOnly=false);
+    internal sealed record GuardRule(Guid Layer,Condition[] Conditions,Interval? ProtocolInterval=null,IpMask? RemoteMask=null,bool CoreOnly=false,bool SshOnly=false);
     // X64 layouts from Windows SDK fwpmtypes.h. Unspecified fields are zero initialized.
     [StructLayout(LayoutKind.Explicit,Size=72)]
     internal struct Session
@@ -165,8 +165,8 @@ internal sealed partial class TrafficGuard:IDisposable
         try{Lock();}
         catch{handle.Dispose();throw;}
     }
-    internal void Lock()=>Replace(Rules());
-    internal void Connect(int tun,IPAddress remote,int port,ProtectedMesh? mesh=null)=>Replace(Rules(tun,remote,port,mesh));
+    internal void Lock()=>Replace(Rules().Concat(PrivateDenies(0)));
+    internal void Connect(int tun,IPAddress remote,int port,ProtectedMesh? mesh=null)=>Replace(Rules(tun,remote,port,mesh).Concat(PrivateDenies(tun)));
     // Both pointers must stay valid until FwpmFilterAdd0 has copied all conditions.
     internal static void NativeConditions(GuardRule rule,Action<IntPtr,uint> use)
     {
@@ -198,7 +198,12 @@ internal sealed partial class TrafficGuard:IDisposable
             if(limits.IsAllocated)limits.Free();
         }
     }
+    private readonly object filters=new();
     private void Replace(IEnumerable<GuardRule> rules)
+    {
+        lock(filters)ReplaceLocked(rules);
+    }
+    private void ReplaceLocked(IEnumerable<GuardRule> rules)
     {
         Check(FwpmTransactionBegin0(handle,0));
         var added=new List<(ulong Id,uint Action,Guid Layer)>();
@@ -226,6 +231,10 @@ internal sealed partial class TrafficGuard:IDisposable
         finally{Marshal.FreeHGlobal(name);}
     }
     internal bool Healthy()
+    {
+        lock(filters)return HealthyLocked();
+    }
+    private bool HealthyLocked()
     {
         foreach(var id in ids)
         {

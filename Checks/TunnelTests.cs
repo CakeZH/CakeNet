@@ -59,7 +59,7 @@ internal static partial class Checks
         var input=root["inbounds"]![0]!;
         Assert(routing.First(r=>r!["domain"]!=null)!["domain"]![0]!.ToString()=="full:files.corp.test","TUN exact domain before broader suffix");
         Assert(input["protocol"]!.ToString()=="tun"&&root["inbounds"]!.AsArray().Count==1&&
-            input["settings"]!["autoSystemWfpBlockLeak"]![0]!.ToString()=="all","TUN only with built-in WFP leak blocking");
+            LeakCoverage(input["settings"]!["autoSystemWfpBlockLeak"]!),"TUN only with built-in WFP leak blocking");
         Assert(outputs[0]!["protocol"]!.ToString()=="blackhole"&&!fake.Contains("freedom")&&
             !fake.Contains("disabled.test")&&routing.Last()!["outboundTag"]!.ToString()=="proxy",
             "default deny, selected outbound only and no direct exceptions");
