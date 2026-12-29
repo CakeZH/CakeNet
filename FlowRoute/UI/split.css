@@ -1,0 +1,47 @@
+.rule-info .seg{background:#e9eff9;border-color:#e5ecf7}
+.rule-info .seg button{min-width:94px;height:31px}
+.rule-info .scene-tools{gap:6px;font-size:13px;color:var(--muted)}
+.rule-info .scene-tools select{color:#293950;margin-left:3px}
+.rule-info>p strong{font-weight:500;color:#956014;margin-left:6px}
+.split-head.section-head{margin:16px 1px 10px;min-height:32px}
+.pack-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.packs.card{display:flex;flex-direction:column;padding:0 18px}
+.pack-heading{height:42px}
+.pack-row{display:flex;gap:12px;align-items:center;border-top:1px solid #edf0f6;min-width:0}
+.pack-open{height:57px;gap:11px;min-width:0;text-align:left;justify-content:flex-start;border-radius:7px}
+.pack-open .ico{width:32px;height:32px;border-radius:9px}
+.pack-open strong,.pack-open small{display:block;line-height:1.5}
+.pack-open small{margin-top:1px}
+.pack-arrow{color:#a2adc0}
+.pack-open:hover strong,.pack-open:hover .pack-arrow{color:var(--blue)}
+.pack-help{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:10px 15px;margin:7px 0 16px;line-height:1.6;color:#63728b;background:var(--bg);border-radius:9px;font-size:12px;gap:5px}
+.pack-help .link{font-size:12px;gap:2px}
+.pack-search{width:100%}
+.pack-items{margin:0;padding:0;list-style:none;overflow:auto;max-height:40vh}
+.pack-items li{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px;overflow-wrap:anywhere}
+.pack-items .tag{flex-shrink:0}
+#preview-answer:empty{display:none}
+#preview-answer{padding:14px;background:#f7f9fd;border-radius:10px;overflow-wrap:anywhere}
+#preview-answer p{margin-top:5px}
+#preview-answer strong{user-select:text}
+#view .custom-empty{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:15px 18px}
+#view .custom-heading{margin:20px 1px 11px}
+#view .custom-heading+.section-head{margin-top:0}
+@media(max-width:990px){
+  .rule-info .scene-tools #scene-select{width:147px}
+  .pack-columns{gap:12px}
+  .packs.card{padding:0 13px}
+  .pack-open{gap:8px;height:54px}
+  .pack-row{gap:8px}
+  .pack-open .ico{width:28px;height:28px}
+  .pack-help{padding:8px 10px;margin-bottom:12px}
+  .pack-arrow{display:none}
+}
+@media(max-height:675px){
+  .split-head.section-head{margin:12px 1px 8px}
+  .pack-heading{height:36px}
+  .pack-open{height:49px}
+  .pack-help{margin:6px 0 10px}
+  #view .rule-info{padding-block:11px}
+  .rule-info p{margin-top:6px}
+}

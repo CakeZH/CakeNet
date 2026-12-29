@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私下报告安全问题
+    url: https://github.com/CakeZH/CakeNet/security/advisories/new
+    about: 可能涉及凭据、权限或流量泄露时请使用私密渠道。
+  - name: 查看使用手册
+    url: https://github.com/CakeZH/CakeNet/blob/main/docs/GUIDE.md
+    about: 了解安装、分流、设备互联和恢复网络。

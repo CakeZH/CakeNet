@@ -1,0 +1,7 @@
+// CakeNet is a private, per-user application. It does not own the shell
+// integration of any installed Tailscale Windows service.
+package osshare
+
+import "tailscale.com/types/logger"
+
+func SetFileSharingEnabled(bool, logger.Logf) {}

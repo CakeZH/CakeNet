@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>CakeNet · Cedar</title>
+  <rect width="64" height="64" rx="15" fill="#153E38"/>
+  <g fill="none" stroke="#F6F4DE" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+    <path d="M32 13 52 24 32 35 12 24Z"/>
+    <path d="M12 33 32 44 52 33M12 42 32 53 52 42"/>
+    <path d="M32 35V53"/>
+    <circle cx="12" cy="24" r="3.1" fill="#F6F4DE" stroke="none"/>
+    <circle cx="52" cy="24" r="3.1" fill="#F6F4DE" stroke="none"/>
+    <circle cx="32" cy="52" r="3.3" fill="#F6F4DE" stroke="none"/>
+  </g>
+</svg>

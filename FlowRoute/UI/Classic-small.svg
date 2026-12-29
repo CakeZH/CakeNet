@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>CakeNet</title>
+  <rect width="64" height="64" rx="16" fill="#345de4"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.6">
+    <path d="M32 14v11M15 16l7 9m27-9-7 9M12 50V31q0-5 5-5h30q5 0 5 5v19M9 50h46"/>
+    <path d="M12 35q7 8 13 0 7 8 14 0 6 8 13 0"/>
+  </g>
+  <g fill="#a2ffe1"><circle cx="14" cy="15" r="5"/><circle cx="32" cy="10" r="5"/><circle cx="50" cy="15" r="5"/></g>
+</svg>

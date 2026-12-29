@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>CakeNet · Ink</title>
+  <rect width="64" height="64" rx="15" fill="#202122"/>
+  <g fill="none" stroke="#FAF7F0" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5">
+    <path d="M12 31 37 15Q48 18 52 31V47H12ZM12 31H52M12 39H33"/>
+    <circle cx="35" cy="39" r="4.3" fill="#FAF7F0" stroke="none"/>
+  </g>
+</svg>

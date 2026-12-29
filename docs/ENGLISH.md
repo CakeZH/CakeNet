@@ -1,0 +1,29 @@
+# CakeNet for Windows
+
+[Download v0.10.0-preview.1](https://github.com/CakeZH/CakeNet/releases/tag/v0.10.0-preview.1) · [中文主页](https://github.com/CakeZH/CakeNet#readme) · [Build notes in Chinese](https://github.com/CakeZH/CakeNet/blob/main/BUILD.md) · [Security](../SECURITY.md)
+
+CakeNet is a Windows x64 network manager with a Chinese interface. It can send different sites in one browser through different network paths. It also offers optional app-level connectivity over Tailscale. This preview does not include any proxy service, subscription, credentials or personal profiles.
+
+## Quick start
+
+1. Download `CakeNet-0.10.0-preview.1-win-x64.zip` and `SHA256SUMS.txt` from the release. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
+2. Extract the ZIP to a new folder. On Windows 10 or 11 x64, launch `CakeNet.exe` as a normal user. Install Microsoft's [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for x64 if it is missing. The .NET runtime is included.
+3. Use **订阅地址** for a trusted HTTPS subscription, **分享链接** for share links, or **从 v2rayN 导入** to import supported local profiles read-only. After adding a subscription, open **订阅与分组** and press **更新** to fetch it. Select a node with **选用**.
+4. Under **分流规则**, choose **全部代理** to route ordinary public traffic through the node, or **按需代理** to select applications and site groups. The latter uses your local connection by default. **试试规则** previews a decision offline.
+5. Exit other global proxy clients first. **开启代理** asks for Windows elevation and starts a TUN session. Wait for **代理已开启**. Use **关闭代理** to return control to Windows. To exit, use **退出** on the tray icon. Save your work before switching networks.
+
+Direct connections can reveal your public IP. Cached connections, hidden hostnames and app-specific DNS can affect site matching. The app restricts outbound IPv6 during proxy use. A lost protection process can lift temporary network restrictions. Do not rely on this preview as a permanent firewall or an anonymity guarantee. Test it first on a computer you can reach locally.
+
+## Optional device connections
+
+**设备互联** can be used without a proxy or a proxy subscription. Sign in to Tailscale on both devices with the same account. The embedded client is application-scoped. Orca project access requires separate pairing and permission in Orca. An existing remote session can be interrupted when changing routes. Do not switch off your only remote connection.
+
+## Help and privacy
+
+**偏好设置 → 本机自检** shows the exact short diagnostic summary you can copy. It is not submitted automatically. Never post subscription URLs, pairing codes, tokens, private addresses, logs containing credentials or your profile directory. See the [data handling notes](../PRIVACY.md).
+
+Exit the old version before upgrading. Removing the application folder leaves the per-user data in `%LOCALAPPDATA%\CakeNet` or the legacy `%LOCALAPPDATA%\FlowRoute` directory. Save received files and sign out of the embedded client before clearing any data.
+
+## License
+
+CakeNet's own work is source-available under [MITNC-1.0](../LICENSE). The license excludes Anthropic, PBC and other covered parties. Section 2(c) addresses independent users and their tools. This is not an OSI open-source license. [Third-party terms](../Licenses/README.md) apply separately.

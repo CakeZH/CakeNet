@@ -1,0 +1,40 @@
+
+.orca-panel{padding:15px 22px;margin-top:14px}
+.orca-header{padding-bottom:10px;gap:16px}
+.orca-header .ico{width:30px;height:30px;border-radius:9px}
+.orca-header h2{font-size:16px;white-space:nowrap}
+.orca-header .cut{font-size:13px;color:#60718a}
+.orca-line{display:flex;align-items:center;gap:16px;border-top:1px solid #eaf0f7;padding:10px 0}
+.orca-line strong{font-size:13px;font-weight:550}
+.orca-line>.row svg{color:#6d7f9b}
+.orca-status{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap}
+.orca-status.green{color:var(--mint)}
+.orca-status .dot{height:6px;width:6px}
+.orca-panel .tip{margin:0 0 10px}
+.orca-hint{font-size:12px;line-height:1.6;padding-top:1px}
+.orca-check{display:flex;align-items:start;gap:11px;border:1px solid #dce4f0;border-radius:12px;padding:13px 14px;cursor:pointer}
+.orca-check:hover{background:#f7faff}
+.orca-check input{flex:0 0 17px;height:17px;padding:0;margin:1px 0;accent-color:var(--blue);cursor:pointer}
+.orca-check:has(input:checked){border-color:#7799f8;background:#f2f6ff}
+.orca-check:has(input:focus-visible){outline:2px solid #92b1ff;outline-offset:2px}
+.orca-check small,.orca-choose small{display:block;margin-top:4px}
+.orca-guide h3{margin-bottom:7px}
+.orca-guide p+p{margin-top:6px}
+.orca-guide p strong{color:#3c4c6c}
+.orca-address{padding:8px 11px 8px 14px;background:#f3f6fb;border-radius:9px;margin:8px 0}
+.orca-address code{user-select:text;letter-spacing:.3px;font:14px Consolas,monospace;color:#24446d}
+.orca-address code.orca-masked{user-select:none}
+.orca-panel [data-go=mesh-orca-stop]:hover{background:#fff6f6;border-color:#f4d6dd;color:var(--red)}
+@media(max-width:1010px){
+ .orca-panel{padding:14px 16px}
+ .orca-line{gap:10px}
+}
+@media(max-width:935px){
+ .orca-line .btn svg{display:none}
+ .orca-line>.row{gap:7px}
+}
+@media(max-height:665px){
+ .orca-panel{padding-block:11px}
+ .orca-line{padding-block:7px}
+ .orca-guide.stack{gap:11px}
+}

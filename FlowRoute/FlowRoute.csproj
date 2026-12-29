@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>CakeNet</AssemblyName>
+    <RootNamespace>FlowRoute</RootNamespace>
+    <Version>0.10.0-preview.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <Product>CakeNet</Product>
+    <Title>CakeNet</Title>
+    <Description>CakeNet</Description>
+    <ApplicationIcon Condition="Exists('UI/App.ico')">UI/App.ico</ApplicationIcon>
+    <StartupObject>FlowRoute.Program</StartupObject>
+    <DebugType>embedded</DebugType>
+    <!-- Keep the build user's profile and machine-specific paths out of published symbols. -->
+    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildProjectDirectory)=/_/FlowRoute</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <EmbeddedResource Include="Core/SiteLists.txt" LogicalName="FlowRoute.SiteLists" />
+    <EmbeddedResource Include="UI/*.html;UI/*.js;UI/*.css;UI/*.ico" />
+    <EmbeddedResource Include="../work/dependencies/CakeNet.Link.exe" LogicalName="FlowRoute.Link.bin" />
+    <EmbeddedResource Include="../work/dependencies/xray/xray.exe" LogicalName="FlowRoute.Xray.bin" />
+    <EmbeddedResource Include="../work/dependencies/xray/wintun.dll" LogicalName="FlowRoute.Wintun.bin" />
+    <EmbeddedResource Include="../Checks/UI.js" LogicalName="FlowRoute.UITests" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+</Project>

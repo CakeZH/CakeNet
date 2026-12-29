@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CakeNet", "FlowRoute\FlowRoute.csproj", "{D619AE7B-41F0-4E3E-BBCE-FB3DCA86CACC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Checks", "Checks\Checks.csproj", "{7C393235-AF87-48C2-86B0-15300962CB53}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D619AE7B-41F0-4E3E-BBCE-FB3DCA86CACC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D619AE7B-41F0-4E3E-BBCE-FB3DCA86CACC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D619AE7B-41F0-4E3E-BBCE-FB3DCA86CACC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D619AE7B-41F0-4E3E-BBCE-FB3DCA86CACC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C393235-AF87-48C2-86B0-15300962CB53}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C393235-AF87-48C2-86B0-15300962CB53}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C393235-AF87-48C2-86B0-15300962CB53}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C393235-AF87-48C2-86B0-15300962CB53}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.dll binary
+*.exe binary
+# Preserve verbatim upstream notices, including the publisher's whitespace.
+Licenses/*.txt -text -whitespace
