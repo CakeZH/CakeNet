@@ -130,7 +130,7 @@ function homePage(){
   const setup=neededSetup(),name=data.hasNode?selectedTitle():'尚未选择节点';
   const mode=held?'hold':ready?'connected':'idle';
   const subtitle=switching?(s.active?'正在撤销临时网络保护…':'正在检查路由和加密解析，请稍候…'):
-    held?'网络保护仍在运行，请关闭代理后重试。':ready?(selective()?'按需代理已生效，清单以外的连接默认走本地。':'上网使用所选节点，设备互联可同时使用。'):
+    held?'网络保护仍在运行，请关闭代理后重试。':ready?(selective()?'按需代理已生效，清单以外的连接默认走本地。':'上网使用所选节点，全部代理期间暂停设备互联。'):
     setup?'仅用设备互联，可以跳过节点设置。':data.deviceBlock?'CakeNet 没有接管网络。':data.otherVpn?'网络由 Windows 管理。检测到其他虚拟网卡。':'使用 Windows 默认网络，通常是 Wi-Fi 或网线。';
   let warning=held?s.issue:!s.active?data.deviceBlock:'';
   if(switching)warning='';
@@ -159,7 +159,7 @@ function homePage(){
       ${ic(icon,21)}<div><h3>${title}</h3><p>${detail}</p></div></div>`).join('')}</section>
     <div class="home-links">
       <button class="card privacy-link" ${label('page','mesh')}>${plate('network','teal',21)}
-        <span class="pair grow"><strong>设备互联</strong><small>${s.held?'代理保护中 · 互联已暂停':s.ssh?.active?(s.orca?.active?'Orca 和内网 SSH 已开启':'内网 SSH 已开启'):s.orca?.active?'Orca 通道已开启':data.embeddedActive?'内置 Tailscale 正在运行':data.meshActive?'Tailscale 已连接 · Orca 互联':'Orca 互联 · 文件互传'}</small></span>${ic('arrow-right',16,'blue')}
+        <span class="pair grow"><strong>设备互联</strong><small>${s.held?'代理保护中 · 互联已暂停':s.mac?.waiting||[s.ssh,s.orca].some(x=>x?.issue==='reconnecting')?'网络波动 · 等待恢复':s.mac?'Mac 会话已开启':s.ssh?.active?(s.orca?.active?'Orca 和内网 SSH 已开启':'内网 SSH 已开启'):s.orca?.active?'Orca 通道已开启':s.linkConnected?'Mac 已直连 · 访问内网页面':s.linkConnecting?'正在等待 Mac 直连':'Mac 直连 · 共享内网网页'}</small></span>${ic('arrow-right',16,'blue')}
       </button>
       <button class="card privacy-link" ${label('page','privacy')}>${plate('fingerprint','purple',22)}
         <span class="pair grow"><strong>IP 纯净度</strong><small>检查出口、信誉与隐私泄露</small></span>${ic('arrow-right',16,'blue')}
@@ -202,7 +202,7 @@ function settingsPage(){
     ${row('如何使用 CakeNet','查看开关、网络保护和检测结果的说明。',btn('使用说明','circle-help','guide','','mini'))}</section>
     ${data.status.active?tip('更改偏好设置前请先关闭代理。'):''}
     <section class="card compact">${row('本机数据','节点和订阅地址由当前 Windows 账户加密保存。CakeNet 不保存检测网站的评分。',plate('lock-keyhole','teal'))}
-    ${row('CakeNet '+data.version,'Xray '+data.engine.version+' · 内置 Tailscale 1.106.8 · Windows x64',btn('本机自检','list-checks','support','','mini'))}</section></div>`;
+    ${row('CakeNet '+data.version,'Xray '+data.engine.version+' · CakeNet 双向直连 · Windows x64',btn('本机自检','list-checks','support','','mini'))}</section></div>`;
 }
 async function showSupport(){
   const {report,hint}=await call('support');
@@ -215,9 +215,10 @@ function guide(){
   modal('两步开始使用',`<div class="stack sm"><h3>1　选一个节点</h3><p>CakeNet 不提供节点。用自己的 HTTPS 订阅、分享链接或本机 v2rayN 导入。保存订阅后先点「更新」，再到「节点与订阅」点「选用」。不确定选谁时可先点「一键测延迟」，再从通过的节点中选择。</p>
     <h3>2　开启代理</h3><p>退出 v2rayN 和其他全局代理，再点「开启代理」，同意 Windows 管理员提示。等到显示「代理已开启」再开始使用。点「关闭代理」会交回 Windows，不会断开其他 VPN。</p>
     <h3>哪些应用走代理</h3><p>在「分流规则」选择「按需代理」，只为勾选的应用和网站使用代理。打开「试试规则」可以预览。需要所有公网连接都经过节点时选「全部代理」。关闭代理后两种范围都不生效。</p>
-    <h3>两台电脑怎么互联</h3><p>进入「设备互联」，选择内置版，点「开始连接」，按提示登录。另一台电脑用 CakeNet 或官方 Tailscale 登录同一账户。代理可以同时开启，切换时互联可能短暂重连。</p>
+    <h3>两台电脑怎么互联</h3><p>在 Mac 与 Windows 的 CakeNet 上互换配对码，核对指纹后开始直连。只允许双方明确共享的网站。开启按需代理后，需要打开「设备直连」。</p>
     <h3>怎么确认出口</h3><p>在「IP 纯净度」先查出口 IP，再查 DNS、IPv6 和 WebRTC。风险评分是网站的判断，无法证明没有泄露。</p>
-    <details><summary>保护范围与限制</summary><p>开启后使用专用网卡，DNS 通过节点向 Cloudflare 加密查询。若节点使用域名，连接前会先向 Cloudflare 加密查询首个节点的地址。连接期间约每分钟通过代理查询一次 example.com，检查解析和节点是否正常。</p>
+    <details><summary>保护范围与限制</summary><p>开启后使用专用网卡，普通 DNS 通过节点向 Cloudflare 加密查询。按需代理允许设备直连时，添加内网网站或 SSH 经确认后可仅向内网 DNS 查询指定域名。若节点使用域名，连接前会先向 Cloudflare 加密查询首个节点的地址。</p>
+    <p>按需代理会用 example.net 预热解析连接，并在本次会话中复用有效答案。全部代理关闭内核 DNS 缓存。两种模式都约每分钟通过代理实时查询 example.com，检查解析和节点是否正常。</p>
     <p>阻止本机 IPv6 外联，部分局域网和仅支持 IPv6 的服务可能不可用。节点异常时不自动改用本地网络。保护进程被强行结束或系统重启后，临时限制会解除。</p>
     <p>网络保护无法改变节点信誉、应用自身的身份信息或浏览器指纹。切换网络前请先关闭敏感连接。</p></details></div>`,null,'知道了');
 }
@@ -274,8 +275,8 @@ function ask(title,body,action,name='确认',red=false){
   modal(title,`<p>${esc(body)}</p>`,action,name,red?'danger':'primary');
 }
 const presets={
-  domain:[['GitHub','github.com','*.github.com','*.githubusercontent.com'],['ChatGPT','chatgpt.com','*.chatgpt.com','*.openai.com'],['Tailscale','*.ts.net'],['公司域名','*.company.example']],
-  ip:[['常用内网','10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'],['Tailscale IPv4','100.64.0.0/10'],['家庭局域网','192.168.1.0/24'],['IPv6 内网','fc00::/7']]
+  domain:[['GitHub','github.com','*.github.com','*.githubusercontent.com'],['ChatGPT','chatgpt.com','*.chatgpt.com','*.openai.com'],['公司域名','*.company.example']],
+  ip:[['常用内网','10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'],['家庭局域网','192.168.1.0/24'],['IPv6 内网','fc00::/7']]
 };
 function editRule(id='',kind='app',exit=''){
   const old=id?rule(id):null;
@@ -363,19 +364,16 @@ function confirmStart(){
     },'选择节点');return;
   }
   if(data.deviceBlock){
-    if(data.meshActive&&data.deviceBlock.includes('Tailscale')){
-      ask('开启代理前请先处理其他连接',data.deviceBlock,async()=>{dlg.close();await go('page','mesh')},'前往设备互联');return;
-    }
+
     modal('暂时无法开启',tip(data.deviceBlock,'warn','circle-alert')+'<p>CakeNet 不会替你关闭其他应用，也不会在保护未就绪时显示已开启。</p>',
       async()=>{dlg.close();await refresh();if(!data.deviceBlock)toast('检查通过，可以开启代理。');else confirmStart()},'重新检查');
     return;
   }
-  if(confirmed)return setPower(true);
+  if(confirmed&&(!data.embeddedActive||selective()&&scene().split.localLink))return setPower(true);
   modal('开启代理',tip(selective()?'按需代理 · '+selectedTitle()+'。只有命中代理规则的应用和网站使用此节点。':'全机将使用「'+selectedTitle()+'」。请在 Windows 弹窗中允许管理员权限。','','shield-check')+
     (selective()?'<p><strong>其他应用和网站默认走本地，可以看到本地公网 IP。</strong> 部分浏览器会隐藏域名，可能无法匹配网站。需要隐藏本地出口时，请使用「全部代理」。</p>':'')+
     `<p>将通过所选节点加密查询 DNS，并拦截本机 IPv6 外联。部分局域网设备和只支持 IPv6 的服务可能无法访问。</p>
-    ${data.status.ssh?.active?'<p>已授权的内网 SSH 继续走本机内网，不经过代理节点。</p>':''}
-    ${data.meshActive?'<p>设备互联可同时使用。内置版会随代理切换网络，已安装版仅保留已核验设备的专用地址。切换时可能短暂重连。</p>':''}
+    ${selective()&&scene().split.localLink?'<p>设备直连已开启，Mac 可看到你的网络地址。已授权的内网站点和 SSH 将使用本侧网络。</p>':data.embeddedActive?'<p>当前范围只允许代理流量。启动后会断开设备互联，关闭已共享的网站和 SSH。</p>':''}
     <p>节点域名会在连接前交给 Cloudflare 加密解析。连接后约每分钟通过代理检查一次 DNS。出现异常时会拦截外联，点「关闭代理」恢复默认网络。</p>`,
     ()=>setPower(true),'确认开启');
 }
@@ -504,13 +502,13 @@ async function poll(){
   const before=data.status,rev=serial;
   const s=await call('status');
   if(serial!==rev+1||busy||previewMode)return;
-  if(['active','held','ready','notice','issue','embeddedActive'].some(k=>before[k]!==s[k])){
+  if(['active','held','ready','notice','issue','embeddedActive','linkConnected','linkConnecting','sharingSites'].some(k=>before[k]!==s[k])){
     if(dlg.open)dlg.close();
     await refresh();return;
   }
-  if(dlg.open&&$('.orca-guide',dlg)&&!s.orca?.active){dlg.close();await refresh();return}
+  if(dlg.open&&$('.orca-guide',dlg)&&(!s.orca?.active||s.orca.issue==='reconnecting')){dlg.close();await refresh();return}
   if(dlg.open)return;
-  if((JSON.stringify(before.orca)!==JSON.stringify(s.orca)||JSON.stringify(before.ssh)!==JSON.stringify(s.ssh))&&(page==='mesh'||page==='home')){await refresh();return}
+  if((JSON.stringify(before.orca)!==JSON.stringify(s.orca)||JSON.stringify(before.ssh)!==JSON.stringify(s.ssh)||JSON.stringify(before.mac)!==JSON.stringify(s.mac))&&(page==='mesh'||page==='home')){await refresh();return}
   data.status=s;
   if(before.feeds?.serial!==s.feeds?.serial||before.feeds?.active!==s.feeds?.active||s.feeds?.revision!==data.library?.revision||before.pendingNode!==s.pendingNode){
     await refresh();if(s.feeds?.message)toast(s.feeds.message);

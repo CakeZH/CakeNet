@@ -15,7 +15,7 @@ internal sealed partial class Desktop : Window
     private readonly Controller app=new();
     private readonly Forms.NotifyIcon? tray;
     private readonly Forms.ToolStripMenuItem? stopItem;
-    private readonly Forms.ToolStripMenuItem? orcaItem,sshItem;
+    private readonly Forms.ToolStripMenuItem? orcaItem,sshItem,macItem;
     private readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(3)};
     private readonly SemaphoreSlim gate=new(1,1);
     private bool exiting,wasReady;
@@ -57,8 +57,15 @@ internal sealed partial class Desktop : Window
             menu=new Forms.ContextMenuStrip();
             menu.Items.Add("打开 CakeNet",null,(_,_)=>ShowMain());
             stopItem=(Forms.ToolStripMenuItem)menu.Items.Add("关闭代理",null,async(_,_)=>await StopNow());
+            macItem=(Forms.ToolStripMenuItem)menu.Items.Add("停止 Mac 会话",null,(_,_)=>{app.Link.RevokeMac();RefreshTray();});
             orcaItem=(Forms.ToolStripMenuItem)menu.Items.Add("停止 Orca 互联",null,async(_,_)=>await EndOrcaLink());
             sshItem=(Forms.ToolStripMenuItem)menu.Items.Add("停止内网 SSH",null,async(_,_)=>await EndSshLink());
+            menu.Items.Add("断开设备互联",null,async(_,_)=>{
+                app.Link.Interrupt();CloseSites();
+                await gate.WaitAsync();
+                try{await app.Link.Close();mesh?.Clear();RefreshTray();surface.CoreWebView2?.PostWebMessageAsJson("""{"event":"refresh"}""");}
+                finally{gate.Release();}
+            });
             menu.Items.Add(new Forms.ToolStripSeparator());
             menu.Items.Add("退出",null,(_,_)=>{exiting=true;Close();});
             tray=new(){Text="CakeNet · 代理已关闭",Icon=icon,Visible=true,ContextMenuStrip=menu};
@@ -76,7 +83,7 @@ internal sealed partial class Desktop : Window
             try
             {
                 app.Poll();
-                if(app.Link.Orca?.Active==true||app.Link.SharingSsh)await app.Link.Read();
+                if(app.Link.IsOpen)SiteCheck(await app.Link.Read());else CloseSites();
                 RefreshTray();
             }
             catch{ }
@@ -102,6 +109,7 @@ internal sealed partial class Desktop : Window
         if(Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(()=>{
             if(exiting||app.Ready)return;
+            CloseSites();
             ClosePrivacy();
             if(gate.CurrentCount!=0)
             {
@@ -124,7 +132,10 @@ internal sealed partial class Desktop : Window
         bool live=app.Link.Orca?.Active==true;
         bool sharing=app.Link.SharingSsh;
         if(sshItem!=null)sshItem.Visible=sharing;
-        tray.Text="CakeNet · "+status+(live&&!app.Held?" · Orca 通道已开启":"")+(sharing?" · 内网 SSH 已开启":"");
+        if(macItem!=null)macItem.Visible=app.Link.UsingMac;
+        var orcaStatus=app.Link.Orca?.Issue=="reconnecting"?" · Orca 等待恢复":" · Orca 通道已开启";
+        var sshStatus=app.Link.Ssh?.Issue=="reconnecting"?" · SSH 等待恢复":" · 内网 SSH 已开启";
+        tray.Text="CakeNet · "+status+(live&&!app.Held?orcaStatus:"")+(sharing&&!app.Held?sshStatus:"")+(app.Link.UsingMac&&!app.Held?" · Mac 会话":"");
         if(orcaItem!=null)orcaItem.Visible=live;
         stopItem.Enabled=app.Active;
     }
@@ -180,7 +191,7 @@ internal sealed partial class Desktop : Window
         }
         exiting=true;
         app.ProtectionChanged-=ProtectionChanged;
-        timer.Stop();ClosePrivacy();
+        timer.Stop();ClosePrivacy();CloseSites();
         try { app.Dispose(); }
         catch(Exception error)
         {
@@ -290,6 +301,14 @@ internal sealed partial class Desktop : Window
 #if DEBUG
         if(capture!=null && action=="ready")
         {
+            if(Environment.GetEnvironmentVariable("CAKENET_TEST_SITE_WINDOW")=="1")
+            {
+                string summary;
+                try{summary=await IntranetWindow.TestOffline(this)?"OK local site\nALL PASSED":"FAIL fixture";}
+                catch(Exception ex){summary="FAIL "+ex.Message;}
+                File.WriteAllText(Path.Combine(capture,"ui-result.txt"),summary);
+                exiting=true;Close();return;
+            }
             await Capture("desktop");
             using var r=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowRoute.UITests")!);
             await surface.CoreWebView2.ExecuteScriptAsync(r.ReadToEnd());
@@ -323,7 +342,7 @@ internal sealed partial class Desktop : Window
                 try{await offline.OpenAsync(true);return true;}
                 finally{if(offline.IsVisible)offline.Close();}
             }
-            if(action=="transfer-preview")return await PreviewTransfer();
+            if(action=="test-site-window")return await IntranetWindow.TestOffline(this);
             if(action=="shot"){await Capture(a.GetProperty("name").GetString()!);return null;}
             if(action=="smaller"){Width=862;Height=607;return null;}
             if(action=="done"){
@@ -365,7 +384,7 @@ internal sealed partial class Desktop : Window
                 var path=Pick("选择应用","Windows 应用 (*.exe)|*.exe");
                 return path==null?null:app.Picked(path);
             case "start":
-                ClosePrivacy();await app.StartProtected();mesh?.Clear();break;
+                ClosePrivacy();if(!app.Settings.Active.Selective||!app.Settings.Active.Split!.LocalLink)CloseSites();await app.StartProtected();mesh?.Clear();break;
             case "stop":
                 ClosePrivacy();wasReady=false;app.Stop();await app.RefreshLinkRoute();mesh?.Clear();break;
             case "dismiss":app.Dismiss();break;

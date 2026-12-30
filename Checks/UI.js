@@ -12,7 +12,7 @@ const submit=async()=>{$('#modal-save').click();await idle();if(dlg.open)throw E
 const shot=async name=>{await call('shot',{name})};
 const layout=async name=>{
   await wait(90);
-  const el=[...$$('.first-node,.first-actions,.first-actions button,.pack-row,.scope-row,.pack-open,.pack-columns,.ssh-panel,.ssh-main,.ssh-fields,.ssh-choose,.ssh-stored,.ssh-resolve,.orca-line,.orca-header,.orca-address,.orca-choose,.orca-guide,.icon-options,.brand-choice,.mesh-top,.peer-line,.home-links,.mesh-peer,.mesh-self,.peer-address,.tr, .topbar,.site-grid,.test-entry,.protection,.node-choice,.main-power,.grid3,.config-row,.grid2,.section-head,.node-line,.library-active,.lib-filters,.library-toolbar,.lib-count,.card,#view,#sidebar,.choice,dialog[open]')].filter(d=>d.scrollWidth>d.clientWidth+4 && d.clientWidth>0);
+  const el=[...$$('.first-node,.first-actions,.first-actions button,.pack-row,.scope-row,.pack-open,.pack-columns,.ssh-panel,.ssh-main,.ssh-fields,.ssh-choose,.ssh-stored,.ssh-resolve,.orca-line,.orca-header,.orca-address,.orca-choose,.orca-guide,.icon-options,.brand-choice,.direct-device,.site-row,.pair-line,.link-route,.peer-line,.home-links,.mesh-peer,.mesh-self,.peer-address,.tr, .topbar,.site-grid,.test-entry,.protection,.node-choice,.main-power,.grid3,.config-row,.grid2,.section-head,.node-line,.library-active,.lib-filters,.library-toolbar,.lib-count,.card,#view,#sidebar,.choice,dialog[open]')].filter(d=>d.scrollWidth>d.clientWidth+4 && d.clientWidth>0);
   assert(name+" fits the viewport "+el.map(e=>e.className).join(','),!el.length);
 };
 try{
@@ -23,7 +23,7 @@ try{
   assert("only one power switch and no old mode controls",$$('[role=switch]').length===1&&!$('[data-go="system"],[data-go="device-info"],[data-go="launch"]'));
   assert("CakeNet name and icon on the sidebar",document.title==='CakeNet'&&$('.logo strong').textContent==='CakeNet'&&$('.logo img').naturalWidth>0);
   const original=clone();
-  assert("current preview version shown without build metadata",data.version==='0.11.0-preview.2');
+  assert("current preview version shown without build metadata",data.version==='0.12.0-preview.1');
   assert('first run offers three empty-profile entry points without forcing sign-in',$$('[data-go=begin]').length===3&&view.innerText.includes('不附带节点')&&view.innerText.includes('设备互联'));
   data.deviceBlock=null;data.otherVpn=false;render();await layout('fresh start');await shot('welcome');
   await click('guide');assert('plain language guide',dlg.open&&dlg.textContent.includes('选一个节点'));dlg.close();
@@ -37,16 +37,21 @@ try{
   assert('no automatic third-party database import',dlg.open&&!!$('#db-other')&&dlg.innerText.includes('只读导入'));dlg.close();
   assert('onboarding has not added nodes, groups, or changed proxy settings',!data.hasNode&&!data.library.groups.length&&!data.library.items.length&&!data.status.active);
   await click('page','mesh');await layout('device interconnect');
-  assert('self identity and three demo devices',!!$('.mesh-self')&&$$('.mesh-peer').length===3);
-  assert('private addresses concealed by default',!view.innerText.includes('100.91.28.12'));
-  assert('only eligible online targets offer actions',$$('[data-go=mesh-rdp]').length===1&&$$('[data-go=mesh-send]').length===2&&$$('[data-go=mesh-ping]').length===2);
-  await click('mesh-ping');assert('simulated ping differentiates direct path and OS access',view.innerText.includes('直连 · 28 ms'));
+  assert('one Mac and two separate website lists',!!$('.direct-device')&&$$('.site-list').length===2&&$$('[data-go=mesh-web-open]').length===1);
+  assert('private addresses and fingerprints concealed until management',!view.innerText.includes('192.168.1.48')&&!view.innerText.includes('974003'));
+  assert('no external account or relay controls',!view.innerText.includes('Tailscale')&&!$('[data-go=mesh-auth]')&&!$('[data-go=mesh-source]'));
+  await click('mesh-ping');assert('direct connection latency',view.innerText.includes('已直连 · 18 ms'));
   $('#toast').hidden=true;await shot('mesh');
-  assert('native transfer prompt checks identity, has no default send, and only sends after confirmation in a mock',await call('transfer-preview'));
-  await click('mesh-show');assert('show and hide mesh addresses',view.innerText.includes('100.91.28.12'));await click('mesh-show');
-  await click('mesh-help');assert('pairing guidance and network boundaries',dlg.open&&dlg.innerText.includes('同一账户'));dlg.close();
-  await click('mesh-show');window.dispatchEvent(new Event('blur'));
-  assert('leaving the window conceals revealed device addresses',!meshUI.show&&!view.innerText.includes('100.91.28.12'));
+  await click('mesh-help');assert('pairing and reachability guidance',dlg.open&&dlg.innerText.includes('指纹')&&dlg.innerText.includes('48531'));dlg.close();await idle();
+  await click('mesh-manage');await layout('pair management');
+  assert('show both fingerprints only in management',dlg.innerText.includes('974003')&&dlg.innerText.includes('FA8292')&&!!$('[data-go=mesh-forget]'));dlg.close();await idle();
+  await click('mesh-web-add');await layout('website consent');
+  assert('one origin with optional IP, no passwords',$('#site-origin')&&$('#site-target')&&!$('input[type=password]',dlg)&&dlg.innerText.includes('8 小时'));await shot('website');
+  for(const bad of ['https://alice@private.test','https://intra.site/?token=fake','https://*.office.test','file:///test']){
+    $('#site-origin').value=bad;$('#modal-save').click();await idle();assert('reject credential, wildcard or invalid site input',dlg.open&&!$('#modal-error').hidden);
+  }
+  $('#site-origin').value='https://intra.test';$('#site-target').value='127.0.0.1';$('#modal-save').click();await idle();
+  assert('reject local target before desktop',dlg.open&&!$('#modal-error').hidden);dlg.close();await idle();
   const meshFixture=meshUI.page;
   assert('one explicit SSH entry, no credentials or implicit access',!!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-copy]')&&!$('[data-go=mesh-ssh-stop]'));
   await click('mesh-ssh-open');await layout('private SSH dialog');
@@ -79,9 +84,12 @@ try{
   const sshPending={...meshFixture,savedSsh:{key:'saved',flags:'CAXY',domain:true,mask:'',broken:false}};
   const sshReady={...meshFixture,savedSsh:{...sshPending.savedSsh,key:'bound',mask:'10.•••.•••.24'}};
   meshUI.page=sshPending;render();await layout('SSH pending DNS');await shot('sshpending');
-  assert('no entry or SSH copy before resolution',view.innerText.includes('待解析')&&!!$('[data-go=mesh-ssh-lookup]')&&!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-copy]'));
+  assert('no entry or SSH copy before resolution',view.innerText.includes('待获取地址')&&!!$('[data-go=mesh-ssh-lookup]')&&!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-copy]'));
   await click('mesh-ssh-manage');await layout('manage saved SSH command');await shot('sshmanage');
   assert('original command and address are managed separately',dlg.innerText.includes('复制原命令')&&dlg.innerText.includes('删除命令')&&!!$('#ssh-pin')&&!$('#ssh-raw'));
+  assert('manual IP is optional and collapsed by default',!$('.ssh-manual-address').open&&!$('#ssh-pin').getClientRects().length);
+  $('.ssh-manual-address summary').click();await idle();await layout('manual address optional');
+  assert('expanded manual address is usable',$('.ssh-manual-address').open&&$('#ssh-pin').getClientRects().length>0);
   $('#ssh-pin').value='127.0.0.1';await click('mesh-ssh-pin');
   assert('manual pin rejects local address before native calls',dlg.open&&$('#modal-error').textContent.includes('IPv4'));
   await click('mesh-ssh-manual');assert('manual login stays independent of the saved profile',dlg.open&&!!$('#ssh-host')&&!$('#ssh-host').value&&!$('#ssh-user').value);
@@ -98,6 +106,12 @@ try{
   dlg.close();await idle();
   meshUI.page=meshFixture;render();
   assert('only one reachable Mac offers Orca',$$('[data-go=mesh-orca-open]').length===1&&meshFixture.items.find(n=>n.key===$('[data-go=mesh-orca-open]').dataset.id)?.platform==='macOS');
+  assert('only a selected reachable macOS device can offer login',$$('[data-go=mesh-mac-start]').length===1);
+  await click('mesh-mac-start');await layout('Mac remote login');
+  assert('no general forwarding or password acceptance',!$('#mac-mode')&&!$('#mac-host')&&!$('input[type=password]',dlg)&&!$('#mac-user').value);
+  $('#mac-user').value='-oProxyCommand=fake';$('#modal-save').click();await idle();
+  assert('invalid login blocked before shell',dlg.open&&!$('#modal-error').hidden);
+  dlg.close();await idle();
   await click('mesh-orca-open');await layout('Orca consent');
   assert('Mac access requires opt-in and warns about project and LAN permissions',dlg.open&&!$('#orca-share').checked&&dlg.innerText.includes('局域网')&&dlg.innerText.includes('终端'));
   $('#orca-share').click();await shot('orcachoice');dlg.close();await idle();
@@ -105,8 +119,42 @@ try{
     items:meshFixture.items.map(n=>({...n,orcaTarget:n.platform==='macOS'}))};
   const sshFixture={...orcaFixture,ssh:{active:true,issue:'',count:1,target:'192.•••.•••.34',minutes:476},
     items:orcaFixture.items.map(n=>({...n,sshTarget:n.platform==='macOS'}))};
+  const oldScope=scene().split;
+  scene().split={enabled:true,localLink:true,groups:recommendedGroups(),rules:[]};
+  const otherTunnel={...orcaFixture,savedSsh:sshReady.savedSsh,sshUplink:'xray'};
+  meshUI.page=otherTunnel;render();await layout('conflicting outbound with live Orca');
+  assert('direct path and selected mode visible',view.innerText.includes('跟随 Windows 网络')&&view.innerText.includes('已直连'));
+  assert('competing tunnel flags only SSH and offers a fresh route check',
+    !!$('.ssh-panel [data-go=mesh-refresh]')&&!$('[data-go=mesh-ssh-open]')&&!!$('[data-go=mesh-orca-stop]')&&
+    !!$('[data-go=mesh-ssh-manage]')&&view.innerText.includes('v2rayN')&&view.innerText.includes('网络冲突'));
+  await shot('uplink');meshUI.pings.clear();
+  for(const issue of ['vpn','multiple']){
+    meshUI.page={...otherTunnel,sshUplink:issue};render();
+    assert('avoid guessing the competing program '+issue,
+      !!$('.ssh-panel [data-go=mesh-refresh]')&&!$('.ssh-panel').innerText.includes('v2rayN'));
+  }
+  meshUI.page={...sshFixture,sshUplink:'xray'};render();
+  assert('a route warning never hides a live stop action',!!$('[data-go=mesh-ssh-stop]'));
+  meshUI.page={...otherTunnel,sshUplink:''};render();
+  assert('clearing the conflict only restores the offer, never starts SSH',
+    !!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-stop]')&&!!$('[data-go=mesh-orca-stop]'));
+  if(oldScope===undefined)delete scene().split;else scene().split=oldScope;
+  const macFixture={...sshFixture,mac:{name:'Example Mac',service:true,localPort:0,waiting:false}};
+  meshUI.page=macFixture;render();await layout('three independent channel controls');
+  assert('another Mac login suppressed, no unconfirmed local port',!!$('[data-go=mesh-mac-stop]')&&!$('[data-go=mesh-mac-start]')&&!!$('[data-go=mesh-orca-stop]')&&!!$('[data-go=mesh-ssh-stop]')&&!$('.mac-panel').innerText.includes('127.0.0.1'));
+  meshUI.page={...macFixture,mac:{...macFixture.mac,waiting:true}};render();
+  assert('temporary service port hidden on pause',!$('.mac-panel').innerText.includes('127.0.0.1')&&$('.mac-panel').innerText.includes('等待恢复'));
   meshUI.page=sshFixture;render();await layout('SSH together with Orca');
   assert('separate stop controls and masked SSH command',!!$('[data-go=mesh-ssh-stop]')&&!!$('[data-go=mesh-ssh-copy]')&&!!$('[data-go=mesh-orca-stop]')&&!view.innerText.includes('192.168.12.34')&&!view.innerText.includes('100.91.28.12')&&view.innerText.includes('1 个连接'));
+  const resuming={...sshFixture,ssh:{...sshFixture.ssh,count:0,issue:'reconnecting'},
+    orca:{...orcaFixture.orca,issue:'reconnecting',toMac:false},items:sshFixture.items.map(n=>({...n,online:false,routed:false,sshTarget:false,orcaTarget:false}))};
+  meshUI.page=resuming;render();
+  assert('do not show a stale direct path while offline',!$('.result-line'));
+  await layout('resume same Mac only');await shot('resuming');
+  assert('recovery offers only independent stop controls',!!$('[data-go=mesh-ssh-stop]')&&!!$('[data-go=mesh-orca-stop]')&&!$('[data-go=mesh-ssh-copy]')&&
+    !$('[data-go=mesh-orca-guide]')&&!$('[data-go=mesh-orca-open]')&&view.innerText.includes('等待直连')&&view.innerText.includes('等待恢复')&&!view.innerText.includes('已有连接'));
+  meshUI.page={...meshFixture,ssh:{active:false,issue:'unreachable'},orca:{active:false,issue:'unreachable'}};render();
+  assert('timeout requires explicit start',view.innerText.includes('SSH 已停止')&&view.innerText.includes('Orca 通道已停止')&&!!$('[data-go=mesh-orca-open]')&&!!$('[data-go=mesh-ssh-open]'));
   meshUI.page={...meshFixture,ssh:{active:false,issue:'route'}};render();
   assert('route changes require another consent',view.innerText.includes('内网路径已变化')&&!!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-copy]'));
   meshUI.page=orcaFixture;render();await layout('Orca panel');
@@ -116,7 +164,7 @@ try{
   assert('Mac creates link with local tunnel on Windows',dlg.innerText.includes('127.0.0.1:17668')&&dlg.innerText.includes('Custom address')&&dlg.innerText.includes('SSH tunnel')&&!$('input',dlg));
   await shot('orcaguide');dlg.close();await idle();
   await click('mesh-orca-guide','windows');await layout('pair Windows');
-  assert('Windows shares the private CakeNet address only',dlg.innerText.includes(':6768')&&!dlg.innerText.includes('100.91.28.12')&&!dlg.innerText.includes('SSH tunnel')&&!$('input',dlg));await shot('orcawindows');dlg.close();await idle();
+  assert('both directions use local Orca port',dlg.innerText.includes('127.0.0.1:17668')&&!dlg.innerText.includes('100.91.28.12')&&dlg.innerText.includes('SSH tunnel')&&!$('input',dlg));await shot('orcawindows');dlg.close();await idle();
   meshUI.page={...orcaFixture,orca:{...orcaFixture.orca,shared:false,toMac:false,issue:'mac'}};render();
   assert('reverse direction and copy absent until opted in',$$('.orca-line').length===1&&!$('[data-go=mesh-orca-guide][data-id=windows]')&&view.innerText.includes('暂时连不上'));
   meshUI.page={...meshFixture,orca:{active:false,issue:'closed'}};render();
@@ -124,38 +172,19 @@ try{
   meshUI.page={...meshFixture,items:meshFixture.items.map(n=>({...n,online:false}))};render();
   assert('no SSH to offline or sleeping Mac',$('[data-go=mesh-ssh-open]').disabled);
   assert('no Orca route to sleeping or offline devices',!$('[data-go=mesh-orca-open]'));
-  assert('built-in client presents file receipt and no installer',meshFixture.embedded&&!!$('[data-go=mesh-receive]')&&!$('[data-go=mesh-install]'));
-  meshUI.page={...meshFixture,canReceive:false};render();
-  assert('tailnet with file transfer disabled cannot open a receiving window',!$('[data-go=mesh-receive]')&&!!$('[data-go=mesh-drop-help]'));
-  meshUI.page={...meshFixture,waiting:1,remaining:460};render();await layout('receiving with pending file');
-  assert('receiving can be stopped and pending files viewed',!!$('[data-go=mesh-reject]')&&!!$('[data-go=mesh-inbox]')&&$('[data-go=mesh-logout]').disabled);
-  await shot('receiving');
-  for(const kind of ['stopped','starting','unavailable','login','blocked-login','restricted','approval']){
-    meshUI.page={state:kind,embedded:true,running:kind!=='stopped',installed:false,session:'demo',canLogin:kind==='login',items:[]};render();
-    assert('built-in state '+kind+' never requires a separate client',!!$('.mesh-empty')&&!$('[data-go=mesh-client]')&&!$('[data-go=mesh-install]'));
-    if(kind==='stopped'){
-      assert('one click connect on clean install',!!$('[data-go=mesh-connect]')&&!$('[data-go=mesh-source]')&&!view.innerText.includes('已安装的 Tailscale'));await shot('builtin');
-    }
-    if(kind==='login'){
-      assert('login uses explicit external browser without exposing url',!!$('[data-go=mesh-auth]')&&!view.innerHTML.includes('login.tailscale.com/a/'));await shot('signin');
-    }
-  }
-  meshUI.page={...meshFixture,embedded:false,running:false};render();
-  assert('installed mode cannot start a CakeNet SSH bridge',!$('[data-go=mesh-ssh-open]'));
-  assert('an existing connection offers an explicit switch',!!$('[data-go=mesh-source]')&&!$('[data-go=mesh-receive]')&&!$('[data-go=mesh-orca-open]'));
-  assert('existing clients can discover the built-in Orca path without a disconnect',view.innerText.includes('使用内置版')&&view.innerText.includes('连接会保留'));
-  await click('mesh-source');$('#toast').hidden=true;
-  assert('select installed provider in simulated mode',!meshUI.page.embedded&&!!$('[data-go=mesh-source]'));
-  await click('mesh-source');$('#toast').hidden=true;
-  assert('return to embedded provider without external operations',meshUI.page.embedded);
-  meshUI.page=meshFixture;
-  for(const kind of ['missing','unavailable','starting','untrusted','restricted','login','approval','stopped']){
-    meshUI.page={state:kind,session:'demo',items:[]};render();
-    assert('no peer actions for '+kind,!!$('.mesh-empty')&&!$('[data-go=mesh-send]')&&!$('[data-go=mesh-ping]'));
-  }
-  meshUI.page={...meshFixture,items:[]};render();assert('guidance for first device',view.innerText.includes('还没有其他个人设备'));
-  meshUI.page={...meshFixture,items:meshFixture.items.map(n=>({...n,routed:false,canSend:false}))};render();
-  assert('route mismatch stops active actions',!!$('.route-warning')&&!$('[data-go=mesh-send]')&&!$('[data-go=mesh-ping]'));
+  const unpaired={...meshFixture,state:'pair',items:[],connecting:false,localSites:[],remoteSites:[],endpoint:''};
+  const stoppedLink={...unpaired,state:'stopped',self:null,running:false,wasSaved:false};
+  meshUI.page=stoppedLink;render();await layout('first pairing');await shot('pairwelcome');
+  assert('one click to prepare a fresh identity',!!$('[data-go=mesh-prepare]')&&!$('[data-go=mesh-connect]'));
+  meshUI.page=unpaired;render();await layout('Mac pairing steps');await shot('pairing');
+  assert('pairing displays own fingerprint without any grants',view.innerText.includes('FA8292')&&!$('[data-go=mesh-web-add]')&&!$('[data-go=mesh-ssh-open]'));
+  await click('mesh-pair');await layout('pair code');
+  assert('masked pairing input and optional endpoint',!!$('#direct-code[type=password]')&&!!$('#direct-ip')&&!$('#direct-ip').getClientRects().length);
+  $('#direct-code').value='wrong';$('#modal-save').click();await idle();assert('invalid code cannot continue',dlg.open&&!$('#modal-error').hidden);dlg.close();await idle();
+  meshUI.page={...meshFixture,connecting:false,self:{...meshFixture.self,online:false},items:meshFixture.items.map(n=>({...n,online:false,routed:false}))};render();await click('mesh-manage');
+  assert('only disconnected pairing can update address',!!$('#direct-ip'));dlg.close();await idle();
+  meshUI.page={...meshFixture,remoteSites:[{id:'safe',origin:'https://site.test/"><svg onload=bad()>',open:false}]};render();
+  assert('peer content escaped',!$('svg[onload]')&&view.innerText.includes('<svg'));
   meshUI.page=meshFixture;render();await click('mesh-refresh');$('#toast').hidden=true;
   assert('refresh replaces temporary keys',meshFixture.items[0].key!==meshUI.page.items[0].key);
   await click('page','privacy');await layout('private tests');
@@ -166,12 +195,13 @@ try{
   await shot('privacy');
   await click('test-site','ip');assert('disclose unprotected lookup before contact',dlg.open&&dlg.innerText.includes('IPCheck.ing'));dlg.close();
   await click('test-out','rtc');assert('optional external browser is explicit',dlg.open&&dlg.innerText.includes('用浏览器打开'));dlg.close();
-  for(const a of ['test-site','start','copy-support','device','system','engine','launch','mesh/auth','mesh/receive','mesh/reject','mesh/inbox','mesh/logout','mesh/connect','mesh/pause','mesh/rdp','mesh/send','mesh/instructions','mesh/install','mesh/client','mesh/copy','mesh/orca-start','mesh/orca-stop','mesh/orca-address']){
+  for(const a of ['test-site','start','copy-support','device','system','engine','launch','mesh/auth','mesh/prepare','mesh/pair','mesh/web-open','mesh/web-start','mesh/web-close','mesh/web-stop','mesh/card','mesh/forget','mesh/receive','mesh/reject','mesh/inbox','mesh/logout','mesh/connect','mesh/pause','mesh/rdp','mesh/send','mesh/instructions','mesh/install','mesh/client','mesh/copy','mesh/mac-start','mesh/mac-stop','mesh/orca-start','mesh/orca-stop','mesh/orca-address']){
     let blocked=false;
     try{await call(a,{id:'ip',active:false})}catch{blocked=true}
     assert('capture cannot trigger '+a,blocked);
   }
   assert('separate WebView InPrivate profile and absent bridge via offline fixture',await call('test-isolation'));
+  assert('actual isolated WebView2 POST, cookie, origin restrictions and blocked cross-domain scripts',await call('test-site-window'));
   await click('page','rules');await layout('rules');
   assert('no ordinary proxy controls',!view.innerText.includes('系统代理')&&!$('[data-go="choose-exit"]'));
   assert('existing scenes retain full protection pending user choice',!selective()&&$('[data-go=split-scope][data-id=full]').classList.contains('selected'));
@@ -179,6 +209,13 @@ try{
   await click('split-scope','selective');
   assert('recommended selections are only Orca, Google, YouTube and OpenAI',selective()&&scene().split.groups.join(',')==='orca,google,youtube,openai'&&$$('[data-go=split-toggle]').length===10&&$$('[data-go=split-toggle][aria-checked=true]').length===4);
   assert('legacy whole-browser exits are not enabled in the selective list',rulesOf().every(r=>r.exit==='block')&&JSON.stringify(scene().rules)===initialRules);
+  assert('device path remains proxied until explicit opt-in',!scene().split.localLink&&$('[data-go=split-link]').getAttribute('aria-checked')==='false');
+  await click('split-link');await layout('consent for device transport');
+  assert('direct transport discloses IP, relay and limited scope',dlg.open&&dlg.innerText.includes('公网 IP')&&dlg.innerText.includes('中继')&&dlg.innerText.includes('不会开启 SSH'));
+  dlg.close();await idle();assert('no local link after cancel',!scene().split.localLink);
+  await click('split-link');await submit();
+  assert('save the direct preference independently of app choices',scene().split.localLink&&scene().split.groups.join(',')==='orca,google,youtube,openai');
+  await click('split-link');assert('can return to proxied transport',!scene().split.localLink);
   $('#toast').hidden=true;await layout('selective routing');await shot('smart');
   await click('split-info','orca');
   assert('inspect the names of the AI and desktop processes',dlg.innerText.includes('codex-code-mode-host.exe')&&dlg.innerText.includes('Orca.exe'));dlg.close();
@@ -294,30 +331,45 @@ try{
   delete scene().split;data.status=off;render();
   data.deviceBlock='请先从任务栏托盘退出 v2rayN。CakeNet 会使用已经导入的节点。';render();
   confirmStart();assert('conflicting VPN gives recheck instead of activation',dlg.open&&$('#modal-save').textContent==='重新检查');dlg.close();
-  data.meshActive=true;data.deviceBlock='请先从托盘退出 v2rayN。已安装的 Tailscale 正在接管其他网络。请关闭出口节点和子网路由后重试，内置互联可以保留。';render();
-  confirmStart();assert('combined conflict links to interconnect without stopping either network',dlg.open&&dlg.innerText.includes('v2rayN')&&dlg.innerText.includes('Tailscale')&&$('#modal-save').textContent==='前往设备互联');dlg.close();
+  data.meshActive=true;data.deviceBlock='请先从托盘退出 v2rayN。其他设备网络正在接管路由。';render();
+  confirmStart();assert('conflict can be rechecked without stopping either network',dlg.open&&dlg.innerText.includes('v2rayN')&&$('#modal-save').textContent==='重新检查');dlg.close();
   await shot('conflict');data.meshActive=false;
   data.deviceBlock=null;data.status={...off,active:true,ready:true,device:true};render();
   assert('ready has a single off control',!!$('[data-go=stop]')&&!$('[data-go=start]')&&view.innerText.includes('代理已开启'));
   await layout('ready');await shot('protected');
   page='mesh';await loadMesh();render();
-  assert('active proxy still reads the built-in mesh and allows Orca, ping, sending and receipt',!!$('[data-go=mesh-orca-open]')&&!!$('[data-go=mesh-ping]')&&!!$('[data-go=mesh-send]')&&!!$('[data-go=mesh-receive]')&&view.innerText.includes('代理已开启')&&!view.innerText.includes('请先关闭代理'));
+  meshUI.page={...stoppedLink,wasSaved:true};render();
+  assert('strict proxy requires explicit direct scope first',!$('[data-go=mesh-connect]')&&!!$('[data-go=mesh-prepare]')&&view.innerText.includes('暂停设备直连'));
   await layout('simultaneous proxy and mesh');await shot('meshactive');
-  meshUI.page={...meshFixture,state:'stopped',installed:false,running:false,items:[],wasSaved:true};render();
-  assert('proxy first allows reconnecting saved built-in identity',!!$('[data-go=mesh-connect]')&&!$('[data-go=mesh-source]'));
-  meshUI.page={...meshUI.page,state:'login',running:true,canLogin:true};render();
-  assert('proxy first allows an explicit browser sign-in and disconnect',!!$('[data-go=mesh-auth]')&&!!$('[data-go=mesh-pause]'));
-  meshUI.page={...meshFixture,embedded:false,running:false};render();
-  assert('verified system mode offers file transfers, tests and switching to built-in',!!$('[data-go=mesh-source]')&&!!$('[data-go=mesh-send]')&&!!$('[data-go=mesh-ping]'));
-  meshUI.page={...meshUI.page,state:'stopped',items:[],self:null};render();
-  assert('a stopped system client has only one option for connecting safely during protection',$$('[data-go=mesh-source]').length===1&&!$('[data-go=mesh-connect]')&&!$('[data-go=mesh-client]'));
+  assert('no local path in full tunnel',!$('[data-go=split-link]'));
+  meshUI.page={...stoppedLink,wasSaved:true,savedSsh:sshPending.savedSsh};render();
+  assert('no private DNS button in strict mode',!!$('[data-go=mesh-ssh-lookup]')?.disabled&&view.innerText.includes('暂停内网查询'));
+  await click('mesh-ssh-manage');
+  assert('strict mode also blocks address refresh in SSH settings',!!$('[data-go=mesh-ssh-lookup]',dlg)?.disabled&&dlg.innerText.includes('暂停内网查询'));
+  dlg.close();
+  scene().split={enabled:true,localLink:true,groups:recommendedGroups(),rules:[]};meshUI.page=sshFixture;render();
+  await layout('local link under a selective proxy');await shot('linklocal');
+  assert('selective local permits web, SSH and Orca work together',!$('[data-go=mesh-web-open]').disabled&&!!$('[data-go=mesh-orca-stop]')&&!!$('[data-go=mesh-ssh-stop]'));
+  meshUI.page={...stoppedLink,wasSaved:true};render();
+  assert('reconnect without an account or another app',!!$('[data-go=mesh-connect]')&&!$('[data-go=mesh-source]'));
   meshUI.page=orcaFixture;data.embeddedActive=true;data.status={...data.status,embeddedActive:true,orca:orcaFixture.orca};render();
   assert('live Orca channels coexist with proxy',!!$('.orca-panel')&&!!$('[data-go=mesh-orca-stop]')&&!!$('[data-go=mesh-pause]'));
   await layout('Orca on protected network');await shot('orcaactive');
+  meshUI.page={...orcaFixture,savedSsh:sshPending.savedSsh};render();await layout('one server DNS with Orca and proxy');await shot('sshlookup');
+  assert('pending lookup alongside active Orca does not ask to stop the proxy',view.innerText.includes('只查这台服务器，代理保持开启')&&
+    !!$('[data-go=mesh-orca-stop]')&&!!$('[data-go=mesh-ssh-lookup]')&&!$('[data-go=mesh-ssh-open]'));
+  await click('mesh-ssh-manage');await layout('manage DNS with active proxy');await shot('sshlookupsettings');
+  assert('cache first then confirmation for local DNS',dlg.innerText.includes('缓存')&&dlg.innerText.includes('确认后')&&
+    dlg.innerText.includes('代理保持开启')&&!dlg.innerText.includes('关闭代理')&&!$('.ssh-manual-address').open);
+  dlg.close();await idle();
+  meshUI.page={...orcaFixture,savedSsh:sshReady.savedSsh};render();await click('mesh-ssh-manage');
+  assert('refresh requires a new private lookup',dlg.innerText.includes('重新获取时')&&dlg.innerText.includes('确认的内网 DNS'));
+  dlg.close();await idle();
   meshUI.page=sshFixture;render();await layout('SSH and Orca on protected network');await shot('sshactive');
   assert('SSH controls with active proxy',!!$('[data-go=mesh-ssh-copy]')&&!!$('[data-go=mesh-ssh-stop]')&&view.innerText.includes('代理已开启'));
+  delete scene().split;
   page='home';data.status={...off,embeddedActive:true,orca:orcaFixture.orca};data.meshActive=true;render();
-  confirmStart();assert('mesh first reaches proxy consent without forced disconnect',dlg.open&&dlg.innerText.includes('设备互联可同时使用')&&$('#modal-save').textContent==='确认开启');dlg.close();
+  confirmStart();assert('switching to strict mode discloses direct pause',dlg.open&&dlg.innerText.includes('断开设备互联')&&$('#modal-save').textContent==='确认开启');dlg.close();
   data.status={...data.status,active:true,ready:true,device:true};render();await shot('bothactive');
   page='privacy';render();await shot('privateready');
   assert('protected private test entry enabled',!$('.test-entry').disabled&&view.innerText.includes('已开启'));
@@ -425,16 +477,17 @@ try{
     await layout("small "+name);
     if(name==='privacy'||name==='home'||name==='mesh'||name==='settings')await shot('small'+name);
     if(name==='mesh'){
-      meshUI.page={...meshUI.page,waiting:12,remaining:512};render();await layout('small receiving');
-      await shot('smallreceiving');
+    await click('mesh-web-add');await layout('compact website editor');await shot('smallwebsite');dlg.close();await idle();
       await click('mesh-ssh-open');await layout('compact SSH dialog');await shot('smallsshchoose');dlg.close();await idle();
       meshUI.page=sshPending;render();await layout('compact SSH pending');await click('mesh-ssh-manage');await layout('compact SSH saved settings');
       await shot('smallsshmanage');dlg.close();await idle();
       meshUI.page=sshReady;render();await click('mesh-ssh-open');await layout('compact SSH saved confirmation');dlg.close();await idle();
-      meshUI.page=sshFixture;render();await layout('compact SSH with Orca');await shot('smallssh');
+      meshUI.page=macFixture;render();await layout('compact Mac session with SSH and Orca');
+  meshUI.page=resuming;render();await layout('compact recovery with both stops');
+  meshUI.page=sshFixture;render();await layout('compact SSH with Orca');await shot('smallssh');
       const beforeProxy=data.status;
       data.status={...beforeProxy,active:true,ready:true,embeddedActive:true};
-      meshUI.page={...meshFixture,installed:true,running:false,state:'stopped',wasSaved:true,items:[],self:null};render();
+    meshUI.page={...stoppedLink,wasSaved:true};render();
       await layout('small pre-login panel with source switch and protection');await shot('bothcompact');
       meshUI.page=orcaFixture;render();await layout('small Orca panel with protection');await shot('smallorca');
       data.status=beforeProxy;

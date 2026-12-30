@@ -23,11 +23,44 @@ internal sealed record SshRoute(string Target,string Nic,int Index,string Source
             b is not [100,>=64 and <=127,_,_] && b is not [198,18 or 19,_,_];
     }
     private static InvalidOperationException Unsupported()=>new("无法确认本机到服务器的内网路径。请检查 Wi-Fi 或网线，勿使用本机、网关、DNS 或其他 VPN 的地址。");
-    internal static SshRoute Select(string address,Adapter[] adapters,RouteInfo[] routes)
+    internal static SshRoute Select(string address,Adapter[] adapters,RouteInfo[] routes)=>
+        PathTo(address,adapters,routes,false);
+
+    // A hint for the device page, never authority to start a tunnel. These
+    // default routes would fail PathTo for every supported private address.
+    // A VPN adapter alone (for instance an idle Tailscale) is not a conflict.
+    internal static string UplinkIssue(Adapter[] adapters,RouteInfo[] routes,bool v2Running)
+    {
+        var defaults=(from r in routes
+                      join a in adapters on (r.Nic,r.Index) equals (a.Id,a.Index)
+                      where r.Network=="0.0.0.0/0" && a.Online && a.Index>0 &&
+                            !(a.Kind=="vpn" && a.Name==TunnelPlan.Name)
+                      select a).ToArray();
+        if(defaults.Any(a=>a.Kind=="vpn"))
+            return v2Running&&defaults.Any(a=>a.Kind=="vpn"&&a.Name.Equals("xray_tun",StringComparison.OrdinalIgnoreCase))?"xray":"vpn";
+        return defaults.Length>1?"multiple":"";
+    }
+    internal static string CurrentUplinkIssue()
+    {
+        try
+        {
+            var adapters=Networks.Adapters();
+            return UplinkIssue(adapters,Routes.Read(adapters),Apps.Running("v2rayN"));
+        }
+        // A failed diagnostic must not interrupt unrelated live channels.
+        // Capture still performs its own mandatory checks before consent.
+        catch{return "";}
+    }
+
+    // Never use a DNS destination as an SSH server, or an arbitrary SSH
+    // server as a resolver. Both paths require one stable physical uplink.
+    internal static SshRoute Resolver(string address,Adapter[] adapters,RouteInfo[] routes)=>
+        PathTo(address,adapters,routes,true);
+    private static SshRoute PathTo(string address,Adapter[] adapters,RouteInfo[] routes,bool resolver)
     {
         var ip=IPAddress.Parse(Check(address));
-        if(adapters.Any(a=>a.Addresses.Contains(address)||a.Dns.Contains(address))||
-           routes.Any(r=>r.Gateway==address||r.Network==address+"/32"&&r.Local))throw Unsupported();
+        if(adapters.Any(a=>a.Addresses.Contains(address)||!resolver&&a.Dns.Contains(address))||
+           routes.Any(r=>!resolver&&r.Gateway==address||r.Network==address+"/32"&&r.Local))throw Unsupported();
         var active=adapters.Where(a=>a.Online&&a.Index>0).ToArray();
         // Only the ordinary uplink may carry the SSH leg. Ignore our own
         // default TUN route, never a competing VPN or a more specific route.
@@ -44,6 +77,7 @@ internal sealed record SshRoute(string Target,string Nic,int Index,string Source
         if(defaults.Length!=1||best.Nic.Kind is not ("wifi" or "wired")||defaults[0].Nic.Id!=best.Nic.Id||
            candidates.Count(c=>c.Block.Length==best.Block.Length&&c.Route.Total==best.Route.Total)!=1||
            best.Block.Length is 1 or 31)throw Unsupported();
+        if(resolver&&!SshLanDns.Addresses(best.Nic).Contains(address))throw Unsupported();
         if(best.Block.Length is >0 and <31)
         {
             uint first=ProtectedMesh.Number(best.Block.Address.ToString());
@@ -93,9 +127,9 @@ internal sealed record SshRoute(string Target,string Nic,int Index,string Source
     }
 }
 
-internal sealed record SshGrant(string Target,string Source,int Index,int[] Ports)
+internal sealed record SshGrant(string Target,string Source,int Index,int[] Ports,bool Lookup=false)
 {
     internal bool Valid=>SshRoute.IsHost(Target)&&SshRoute.IsSource(Source)&&Source!=Target&&Index>0&&
-        Ports is {Length:>0 and <=SshRoute.MaxConnections}&&Ports.All(p=>p is >=1024 and <=65535)&&Ports.Distinct().Count()==Ports.Length;
+        Ports is {Length:>0 and <=SshRoute.MaxConnections}&&(!Lookup||Ports.Length==1)&&Ports.All(p=>p is >=1024 and <=65535)&&Ports.Distinct().Count()==Ports.Length;
     internal bool Matches(SshRoute path)=>Valid&&path.Target==Target&&path.Source==Source&&path.Index==Index;
 }

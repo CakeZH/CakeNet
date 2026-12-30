@@ -19,7 +19,7 @@ internal static class SshCommand
         var parts=SshRoute.Check(target).Split('.');
         return parts[0]+".•••.•••."+parts[3];
     }
-    // Request that Windows exclude the target, user and tailnet address
+    // Request that Windows exclude the target, user and entry address
     // from both history and cloud sync. This cannot control other readers.
     internal static System.Windows.DataObject ForClipboard(string command)
     {
@@ -28,24 +28,24 @@ internal static class SshCommand
         data.SetData("ExcludeClipboardContentFromMonitorProcessing",new MemoryStream([1]),false);
         return data;
     }
-    private const string Guard=" -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o StrictHostKeyChecking=ask -o HostKeyAlias=";
+    private const string Guard=" -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o StrictHostKeyChecking=ask -o HostKeyAlias=";
     internal static string BuildSaved(string self,SshProfile session)
     {
         session.Checked();
         SshRoute.Check(session.Address);
-        string host=MeshSnapshot.Address(self);
+        string host=MeshSnapshot.IsIdentity(self)?"127.0.0.1":throw new InvalidDataException("请先核对配对设备。");
         string flags=session.Flags;
         string options=flags==""?"":" -"+flags;
         if(!flags.Contains('A'))options+=" -a";
         if(!flags.Contains('Y'))options+=flags.Contains('X')?" -o ForwardX11Trusted=no":" -x";
         // Match the Mac's existing Host / IdentityFile rules and verify the
-        // original server's host key. Only the transport goes to tsnet.
+        // original server's host key. The Mac accepts SSH only on loopback.
         return "ssh"+options+Guard+session.Host+" -p 2222 -o CanonicalizeHostname=no -o HostName="+host+
             " "+session.Login+"@"+session.Host;
     }
     internal static string Build(string self,string target,string user,bool alias=false)
     {
-        var host=MeshSnapshot.Address(self);
+        var host=MeshSnapshot.IsIdentity(self)?"127.0.0.1":throw new InvalidDataException("请先核对配对设备。");
         string login=Profile(user,alias);
         // Force this connection to the selected entry while retaining the
         // Mac's own identity configuration. Do not reuse a multiplexed SSH
@@ -55,7 +55,7 @@ internal static class SshCommand
     }
 }
 
-internal sealed partial class EmbeddedTailscale
+internal sealed partial class NativeLink
 {
     private volatile SshBroker? ssh;
     internal SshBroker? Broker=>ssh;
@@ -66,7 +66,8 @@ internal sealed partial class EmbeddedTailscale
     {
         var local=ssh;
         if(local==null)return state with {Ssh=null,SshPeer=""};
-        if(state.Ssh is {Active:true} live&&state.Connected&&state.SshPeer==local.Device&&local.Active)
+        if(state.Ssh is {Active:true} live&&state.State=="running"&&state.Self is {Expired:false}&&
+            (state.Connected||live.Issue=="reconnecting")&&state.SshPeer==local.Device&&local.Active)
             return state with {Ssh=live with{Target=SshCommand.Mask(local.Target),Minutes=local.Minutes}};
         local.Cancel();
         string why=local.Issue!=""?local.Issue:state.Ssh is {Active:false} ended?ended.Issue:"offline";
@@ -85,7 +86,7 @@ internal sealed partial class EmbeddedTailscale
             await Run(w=>{
                 var broker=new SshBroker(w.Id,path,login,alias,q.Peer,tunnel,profile);
                 ssh=broker;
-                var reply=w.Call(new{q.Op,q.Self,q.Peer,q.Owner,q.Address,q.Enable,Broker=broker.Ticket});
+                var reply=w.Call(new{q.Op,q.Self,q.Peer,q.Address,q.Enable,Broker=broker.Ticket});
                 if(!broker.Active||reply.GetProperty("port").GetInt32()!=SshRoute.EntryPort)throw new LinkRefusal();
                 return true;
             });
@@ -108,9 +109,9 @@ internal sealed partial class EmbeddedTailscale
     internal string MacCommand(MeshPeer target)
     {
         var local=ssh;
-        if(local==null||!local.Active||!IsOpen||!last.Connected||last.Ssh?.Active!=true||target.Platform!="macOS"||
+        if(local==null||!local.Active||!IsOpen||!last.Connected||last.Ssh is not {Active:true,Issue:not "reconnecting"}||target.Platform!="macOS"||
             target.DeviceId!=last.SshPeer||target.DeviceId!=local.Device||!target.Online)throw NotReady();
-        if(local.Profile is { } profile)return SshCommand.BuildSaved(last.Self!.Address,profile);
-        return SshCommand.Build(last.Self!.Address,local.Target,local.Login,local.Alias);
+        if(local.Profile is { } profile)return SshCommand.BuildSaved(last.Self!.DeviceId,profile);
+        return SshCommand.Build(last.Self!.DeviceId,local.Target,local.Login,local.Alias);
     }
 }

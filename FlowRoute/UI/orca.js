@@ -12,12 +12,19 @@ function orcaPanel(p){
   if(!o.active){
     const issues={
       closed:'本机 Orca 已退出，通道已停止。重新打开 Orca 后，再点「Orca 互联」。',
-      offline:'Mac 离线或设备身份发生变化，通道已停止。请刷新并重新选择 Mac。',
+      offline:'无法确认原来的设备身份或授权，Orca 通道已停止。请核对设备后重新开启。',
+      unreachable:'设备无法直连，Orca 通道已停止。请在 Mac 上线后重新开启。',
       disabled:'已停止 Orca 通道。要收回配对权限，请到 Orca 里撤销授权。',
       interrupted:'Orca 通道已中断。检查两台电脑后，请重新连接。'
     };
     return issues[o.issue]?tip(issues[o.issue],'','circle-alert'):'';
   }
+  if(o.issue==='reconnecting')return `<section class="card orca-panel">
+    <div class="between orca-header">
+      <div class="row grow">${plate('link-2','',18)}<h2>Orca 互联</h2>${tag('等待恢复','blue')}</div>
+      ${btn('停止通道','unlink','mesh-orca-stop',p.session,'mini')}
+    </div>
+  </section>`;
   const mac=p.items.find(n=>n.orcaTarget);
   const step=(windows,live,ready)=>`<div class="orca-line">
     <div class="row grow">${ic(windows?'monitor':'laptop',16)}
@@ -44,8 +51,8 @@ function orcaPanel(p){
 }
 function orcaChoose(n){
   modal('开启 Orca 互联',`<div class="orca-choose stack">
-    <div class="row">${plate('laptop','teal',21)}<div class="pair grow"><strong class="cut">${esc(n.name)}</strong><small>macOS · 与本机登录同一账户</small></div></div>
-    <p>两边都打开 Orca。开启后，你可以在这台 Windows 上连接 Mac 的项目。首次使用需要在 Orca 里配对。</p>
+    <div class="row">${plate('laptop','teal',21)}<div class="pair grow"><strong class="cut">${esc(n.name)}</strong><small>macOS · 设备指纹已核对</small></div></div>
+    <p>两边都打开 Orca 并在各自的 CakeNet 启用 Orca 互联。开启后，你可以在这台 Windows 上连接 Mac 的项目。首次使用需要在 Orca 里配对。</p>
     <label class="orca-check">
       <input type="checkbox" id="orca-share">
       <span class="pair grow"><strong>也允许 Mac 访问这台 Windows</strong><small>需要双向操作时勾选。CakeNet 只接受所选 Mac 的连接。</small></span>
@@ -61,17 +68,17 @@ function orcaChoose(n){
 }
 function orcaGuide(windows){
   const host=windows?'Windows':'Mac',client=windows?'Mac':'Windows';
-  const address=windows?'100.•••.•••.•••:6768':'127.0.0.1:17668';
+  const address='127.0.0.1:17668';
   modal('在 '+client+' 上用 '+host+' 项目',`<div class="orca-guide stack">
     <div>
       <h3>1　到 ${host} 的 Orca 创建链接</h3>
       <p>进入设置 → Remote Orca Servers（部分版本为 Remote hosts）→ Share this computer，点 Share 或 Manage。选择 <strong>Custom address</strong>，填入下方地址。</p>
-      <div class="between orca-address"><code class="${windows?'orca-masked':''}">${esc(address)}</code>${btn('复制地址','copy','mesh-orca-copy',windows?'windows':'mac','mini')}</div>
-      <p>${windows?'点「复制地址」即可取得完整地址。请勿填写旧客户端或 Wi-Fi 的地址。':'请在 Mac 上照填这个地址，保留端口 17668。它指向 Windows 上的 CakeNet 通道。'}</p>
+      <div class="between orca-address"><code >${esc(address)}</code>${btn('复制地址','copy','mesh-orca-copy',windows?'windows':'mac','mini')}</div>
+      <p>两台电脑填写相同的本机地址，分别由各自的 CakeNet 接入对方。</p>
     </div>
     <div><h3>2　到 ${client} 的 Orca 添加服务器</h3>
       <p>在 ${host} 点 Create link，将 Access link 私下传到 ${client}，在 Orca 的 Add server 中粘贴。</p>
-      ${windows?'':`<p>若提示链接指向本机，请确认通道已开启且地址为 <strong>127.0.0.1:17668</strong>，再勾选「I reach this address through an SSH tunnel」。这是 Orca 的本机转发确认，无需安装 SSH。</p>`}
+      <p>若提示链接指向本机，请确认通道已开启且地址为 <strong>127.0.0.1:17668</strong>，再勾选「I reach this address through an SSH tunnel」。这是 Orca 的本机转发确认，无需安装 SSH。</p>
     </div>
     ${tip('仅限自己的设备。重新配对可能更新旧地址，请先保存工作。撤销授权请到分享端的 Manage。','','shield-check')}
   </div>`,null,'知道了');
@@ -82,7 +89,7 @@ async function orcaUpdate(result){
 }
 async function orcaGo(action,key,button){
   const p=meshUI.page;
-  if(!p?.embedded||p.state!=='running')throw Error('请先连接内置 Tailscale。');
+  if(!p?.embedded||p.state!=='running')throw Error('请先连接 Mac。');
   if(action==='orca-stop'){
     const result=await meshCall('orca-stop',key);
     if(result){await orcaUpdate(result);toast('Orca 通道已停止。已有授权请在 Orca 里管理。')}
@@ -94,7 +101,7 @@ async function orcaGo(action,key,button){
     orcaChoose(n);return;
   }
   const mac=p.items.find(n=>n.orcaTarget);
-  if(!mac||!p.orca?.active||!['mac','windows'].includes(key)||(key==='windows'&&!p.orca.shared))
+  if(!mac||!p.orca?.active||p.orca.issue==='reconnecting'||!['mac','windows'].includes(key)||(key==='windows'&&!p.orca.shared))
     throw Error('请关闭提示并刷新通道状态。');
   if(action==='orca-guide'){orcaGuide(key==='windows');return}
   if(action==='orca-copy'){

@@ -3,7 +3,8 @@ namespace FlowRoute;
 
 // The UAC helper receives validated field values, never arbitrary core JSON, file paths for
 // executables to start, additional listeners, or API/logging options.
-internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules,ProtectedMesh? Mesh=null,string[]? Packs=null)
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules,string[]? Packs=null,bool LocalLink=false)
 {
     internal const string Name="CakeNetTun";
     internal const string Resolver="1.1.1.1";
@@ -24,6 +25,7 @@ internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules
         if(view.V2Running&&conflict!=null)return "请先从托盘退出 v2rayN。"+conflict;
         if(view.V2Running)return "请先从任务栏托盘退出 v2rayN。CakeNet 会使用已经导入的节点。";
         if(conflict!=null)return conflict;
+        if(view.Adapters.Any(ProtectedMesh.Identified))return "请先断开其他设备网络，再使用 CakeNet 直连。";
         if(view.Adapters.Any(n=>n.Online&&n.Name==Name))
             return "上一次网络连接尚未完全退出，请稍候并重新检查。";
         if(view.Adapters.Any(n=>n.Online&&n.Name.Contains("tun",StringComparison.OrdinalIgnoreCase)&&n.Kind=="vpn"&&!ProtectedMesh.Identified(n)))
@@ -40,9 +42,11 @@ internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules
 
     internal static Rule[] ActiveRules(Scene scene)=>scene.CurrentRules.Where(r=>r.Enabled)
         .Select(r=>scene.Selective?r:r with {Exit=r.Exit=="block"?"block":"v2ray"}).ToArray();
-    internal static TunnelPlan ForScene(NodePath path,string endpoint,Scene scene,ProtectedMesh? mesh=null)=>
-        new(path,endpoint,[..ActiveRules(scene)],mesh,scene.Selective?scene.Split!.Groups.ToArray():null);
+    internal static TunnelPlan ForScene(NodePath path,string endpoint,Scene scene)=>
+        new(path,endpoint,[..ActiveRules(scene)],scene.Selective?scene.Split!.Groups.ToArray():null,scene.Selective&&scene.Split!.LocalLink);
     internal bool Selective=>Packs!=null;
+    internal bool WarmDns=>Selective&&!Rules.Any(r=>r.Enabled&&r.Kind=="domain"&&
+        r.Value.Equals(ProtectedDns.WarmHost,StringComparison.OrdinalIgnoreCase));
     internal static Scene ProtectedScene(Scene scene)=>scene.Selective
         ?scene with{Split=scene.Split! with{Rules=[..ActiveRules(scene)]},Client=""}
         :scene with{Rules=[..ActiveRules(scene)],Fallback="v2ray",Client=""};
@@ -66,9 +70,6 @@ internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules
     internal string Build(NetworkView view)
     {
         if(Blocker(view) is string reason)throw new InvalidOperationException(reason);
-        Mesh?.Validate(view);
-        if(Mesh==null&&view.Adapters.Any(ProtectedMesh.Identified))
-            throw new InvalidOperationException("Tailscale 连接状态已变化，请刷新后再开启代理。");
         if(Unsupported(Path) is string reasonText)throw new InvalidDataException("首跳"+reasonText+"，请更换节点。");
         if(Endpoint==Resolver)
             throw new InvalidDataException("这个首跳地址或端口与 DNS 保护冲突，请另选节点。");
@@ -86,8 +87,9 @@ internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules
             new JsonObject{["ip"]=new JsonArray("::/0"),["outboundTag"]="deny"}
         };
         if(Rules==null||Rules.Count>500)throw new InvalidDataException("规则数量超过限制。");
+        if(LocalLink&&Packs==null)throw new InvalidDataException("全部代理不允许内置互联走本地。");
         var scene=Packs==null?new Scene("safe","代理","v2ray",Rules)
-            :new Scene("safe","代理","v2ray",[],Split:new(true,Packs,Rules));
+            :new Scene("safe","代理","v2ray",[],Split:new(true,Packs,Rules,LocalLink));
         var validated=new Config("safe",[scene],[]).Validate().Active;
         var active=ActiveRules(validated);
         if(Packs==null)
@@ -116,13 +118,13 @@ internal sealed record TunnelPlan(NodePath Path,string Endpoint,List<Rule> Rules
                 ["settings"]=new JsonObject{["name"]=Name,["desc"]="CakeNet",["mtu"]=1400,
                     ["gateway"]=new JsonArray("198.18.254.1/30"),["dns"]=new JsonArray(Resolver),
                     ["autoSystemRoutingTable"]=new JsonArray("0.0.0.0/0"),["autoOutboundsInterface"]=Base(view).Name,
-                    ["autoSystemWfpBlockLeak"]=ProtectedMesh.LeakProtection(Mesh)},
+                    ["autoSystemWfpBlockLeak"]=ProtectedMesh.LeakProtection(Base(view),LocalLink&&Selective)},
                 ["sniffing"]=new JsonObject{["enabled"]=true,["destOverride"]=new JsonArray("http","tls","quic"),["routeOnly"]=true}
             }),
             ["routing"]=new JsonObject{["domainStrategy"]="AsIs",["rules"]=rules},
             ["outbounds"]=outputs
         };
-        if(Packs!=null)new SplitPolicy(active,Packs).Configure(root);
+        if(Packs!=null)new SplitPolicy(active,Packs,LocalLink).Configure(root);
         return root.ToJsonString();
     }
     internal static bool SameUplink(Adapter original,Adapter[] now,RouteInfo[] routes)=>

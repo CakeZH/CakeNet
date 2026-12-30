@@ -1,4 +1,5 @@
 using FlowRoute;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Runtime.InteropServices;
@@ -32,19 +33,42 @@ internal static partial class Checks
         foreach(string invalid in new[]{"","172.33.100.4","100.111.0.2","198.19.10.1","10.0.0.0/8","::1","1.1.1.1"})
             Invalid(()=>profile.Pin(invalid),"reject arbitrary address for saved command");
         Invalid(()=>SshProfile.Parse("ssh user@192.168.4.51").Pin(address),"a literal profile cannot be silently redirected");
-        Invalid(()=>SshCommand.BuildSaved("100.78.2.14",profile),"no bridge command before the server is resolved");
+        Invalid(()=>SshCommand.BuildSaved(PairSelf,profile),"no bridge command before the server is resolved");
         var pinned=profile.Pin(address);
-        var safe=SshCommand.BuildSaved("100.78.2.14",pinned.ForSession(false));
-        var original=SshCommand.BuildSaved("100.78.2.14",pinned.ForSession(true));
+        var safe=SshCommand.BuildSaved(PairSelf,pinned.ForSession(false));
+        var original=SshCommand.BuildSaved(PairSelf,pinned.ForSession(true));
         Assert(safe.StartsWith("ssh -C -a -x -S none ")&&original.StartsWith("ssh -CAXY -S none ")&&
-            safe.EndsWith(" -o HostName=100.78.2.14 "+name+"@gateway.example.test")&&safe.Contains("HostKeyAlias=gateway.example.test -p 2222 ")&&
+            safe.EndsWith(" -o HostName=127.0.0.1 "+name+"@gateway.example.test")&&safe.Contains("HostKeyAlias=gateway.example.test -p 2222 ")&&
             !safe.Contains(address)&&safe.Contains("StrictHostKeyChecking=ask")&&safe.Contains("ProxyCommand=none")&&
             safe.Contains("ClearAllForwardings=yes")&&profile.Address=="","transport uses CakeNet only, original identity retained, forwarding separately opted into");
+        Assert(safe.Contains(" -o ServerAliveInterval=30 -o ServerAliveCountMax=6 ")&&
+            original.Contains(" -o ServerAliveInterval=30 -o ServerAliveCountMax=6 ")&&pinned.Original()==raw,
+            "only the generated transport has keepalives with headroom beyond the two-minute recovery period");
+        // Use the Windows OpenSSH parser, when present, with no user config,
+        // no network connection and only synthetic fixture values.
+        var parser=Path.Combine(Environment.SystemDirectory,"OpenSSH","ssh.exe");
+        if(File.Exists(parser))
+        {
+            var start=new ProcessStartInfo(parser){UseShellExecute=false,CreateNoWindow=true,
+                RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true};
+            foreach(var arg in new[]{"-G","-F","none"}.Concat(safe.Split(' ').Skip(1)))start.ArgumentList.Add(arg);
+            using var ssh=Process.Start(start)!;
+            ssh.StandardInput.Close();
+            var text=ssh.StandardOutput.ReadToEndAsync();
+            var errors=ssh.StandardError.ReadToEndAsync();
+            await ssh.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            var parsed=(await text).Replace("\r","").Split('\n');
+            await errors;
+            Assert(ssh.ExitCode==0&&new[]{"hostname 127.0.0.1","port 2222","hostkeyalias gateway.example.test",
+                "stricthostkeychecking ask","clearallforwardings yes","permitlocalcommand no","forwardagent no",
+                "forwardx11 no","compression yes","serveraliveinterval 30","serveralivecountmax 6"}.All(parsed.Contains),
+                "OpenSSH config-only parse confirms keepalives and original identity with forwarding disabled");
+        }
         foreach(var flags in new[]{"","A","X","Y","C","CX","CY","AXY","CAXY"})
         {
             var variant=pinned with{Flags=flags};
-            var enabled=SshCommand.BuildSaved("100.78.2.14",variant.ForSession(true));
-            var disabled=SshCommand.BuildSaved("100.78.2.14",variant.ForSession(false));
+            var enabled=SshCommand.BuildSaved(PairSelf,variant.ForSession(true));
+            var disabled=SshCommand.BuildSaved(PairSelf,variant.ForSession(false));
             Assert(disabled.Contains(" -a -x ")&&enabled.Contains(" -a ")==!flags.Contains('A')&&
                 enabled.Contains(" -x ")==!(flags.Contains('X')||flags.Contains('Y'))&&
                 enabled.Contains("ForwardX11Trusted=no")== (flags.Contains('X')&&!flags.Contains('Y')),"SSH agent and X11 flags are bounded by the saved request");

@@ -22,9 +22,9 @@ internal static class SshLookup
     private static extern void DnsFree(IntPtr data,int kind);
 
     private static InvalidDataException Missing(bool cacheOnly)=>new(cacheOnly?
-        "代理开启时只读取本机 DNS 缓存。未找到地址。可填写已确认的内网 IPv4，或在可信内网关闭代理后获取一次。":
+        "本机 DNS 缓存中没有可用的内网地址。":
         "当前网络查不到这台服务器。请连上服务器所在的内网后重试，或填写管理员确认的内网 IPv4。");
-    private static InvalidDataException Unsafe()=>new("没有唯一可用的内网 IPv4。请向管理员确认地址，CakeNet 不会改连其他目标。");
+    private static InvalidDataException Unsafe()=>new("没有唯一可用的内网地址。请向管理员确认，CakeNet 不会改连其他目标。");
     private static string Name(string raw)=>raw.TrimEnd('.').ToLowerInvariant();
     internal static string Select(string host,IReadOnlyList<Answer> answers,bool cacheOnly)
     {

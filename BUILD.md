@@ -1,53 +1,54 @@
-# CakeNet 0.11.0-preview.2 开发与验证
+# CakeNet 0.12.0-preview.1 开发与验证
 
 Windows x64，[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 10.0.405（global.json 允许同功能带的新补丁），Microsoft Edge WebView2 运行时。首次构建需要 NuGet、GitHub、Go 官方下载与模块代理。构建脚本只在工作区解压 Go 1.27.5，不修改系统 PATH。程序自包含发布，固定的 Xray 归档、内核和 Wintun 二进制会校验散列并复核 Wintun 签名。
 
-在项目根目录打开 PowerShell。建议先使用暂存目录，以免覆盖正在运行的版本。公开预览版内置 .NET 10.0.16 运行时。构建脚本不会为你修改 Windows 的网络设置。
+在项目根目录打开 PowerShell。建议先使用暂存目录，以免覆盖正在运行的版本。Windows 预览版内置 .NET 10.0.16 运行时。构建脚本不会为你修改 Windows 的网络设置。
 
 ```powershell
-.\build.ps1 -Test -Stage
+.\build.ps1 -Test -Stage -Mac
 dotnet run --project Checks -- --protected
 dotnet run --project Checks -- --split --browser
 dotnet run --project Checks -- --latency
 dotnet run --project Checks -- --mesh
 dotnet run --project Checks -- --embedded
-.\MeshCore\build.ps1 -Test
+.\NativeLink\build.ps1 -Test -Mac -Stage
+dotnet run --project Checks -- --ssh-cross
+node .\work\tools\check-macos.cjs
 dotnet run --project Checks -- --browser
 dotnet build FlowRoute.sln
 .\FlowRoute\bin\Debug\net10.0-windows\win-x64\CakeNet.exe --capture
 ```
 
-- 上面的第一条命令完成构建和常规检查，后续分组命令按需执行。带 --browser 的检查需要已安装 Chrome。--capture 会异步启动桌面应用，等待 work\qa\ui-result.txt 的最后一行出现 ALL PASSED 并检查时间戳。不要把该目录发到 GitHub。
-- -Stage 将程序、CakeNet-0.11.0-preview.2-win-x64.zip 和 SHA256SUMS.txt 写入 out\candidate\0.11.0-preview.2。不带 -Stage 时输出到 dist\0.11.0-preview.2。便携包采用明确的文件清单，只包含主程序、程序校验值、快速开始、手册、隐私与安全说明、原始许可和第三方声明。发布时使用版本标签生成源码包，避免混入本机资料。
-- [微软 .NET 支持周期](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)会变化。升级依赖时同步核对运行时版本、SHA-256、签名和第三方许可。
-- Release 构建把桌面程序的源码路径映射到固定的 `/_/FlowRoute`，Go 构建使用 `-trimpath`。使用相同版本的编译器和相同依赖在两个独立目录发布，可比较 CakeNet.exe 和 CakeNet.Link.exe 各自的 SHA-256。压缩包内的文件时间可能不同。
-- 默认检查只读取本机网络状态，连接本机回环服务。测试数据存放在 work\qa 中独立的随机目录。此目录可能含本机资料，请勿打包。
-- --split 验证按需分流的场景独立性、推荐范围、域名边界、优先级、临时 DNS 映射和保护条件。测试只替换入口与两个出口为本机服务，使用固定的 Xray 完成 HTTP、TLS ClientHello、Windows 进程和 DNS 查询。--split --browser 另用隔离的 Chromium 配置加载两个 .invalid 主机，验证同页正文和资源分别命中两个出口。测试不启动 TUN，不请求提权，不更改系统网络。
-- --protected 覆盖旧规则迁移、冲突检查、Xray TUN 配置校验、DoH 首跳解析模拟、DNS 真实回包、WFP 过滤条件、断线监测和检测站点白名单。将生成的真实配置的网卡和远端替换成回环测试服务后，分别观察 IPv4 应用请求、UDP 和 TCP DNS 的代理目标。不会请求提权、安装驱动或写入过滤器。
-- 代理和互联的组合测试同时覆盖两种开关顺序、健康和保护暂停状态、错误网卡、出口节点、异常 DNS、IPv4 前缀全集、Win32 结构布局和模拟入站与出站。--read-mesh 额外投影当前网卡能否通过预检，模拟忽略独立手动代理的结果只来自内存，不会写注册表。
-- --latency 在本机模拟 171 个节点，使用真实 Xray 和仅供测试的本机 HTTPS 服务，验证并发、排序、双跳、失败隔离、取消和端口释放。
-- --mesh 使用合成设备和内存文件检查归属、地址、状态、临时选择、路由、参数、传输许可和失效处理。可选 --read-mesh 只读检查标准目录下两份 Tailscale 文件的签名、当前状态和可用路径。后者只输出数量和状态，不向设备发起测试、不传输文件、不切换网络。
-- `--ssh` 检查服务器地址、物理路径、命令构造、身份和状态投影、授权范围、超时回收、独占套接字及本机命名管道。`.\MeshCore\build.ps1 -Test` 会额外生成仅供测试使用的 `work\dependencies\CakeNet.Ssh.test.exe`。`dotnet run --project Checks -- --ssh-cross` 使用它运行下方的跨进程测试，常规 `.\build.ps1 -Test` 已包含此步骤。
-- 可选 `--ssh-route` 只用示例地址和本机路由表做路径选择，不建立套接字。若当前存在 CakeNetTun，会比较包含及排除该网卡后的物理路径。该检查需要受支持的单一上行网络，不能验证实际数据包、WFP 放行或服务器访问权限。
-- 可选 --check-existing 以只读方式从 v2rayN 当前配置中提取出站链，使用 Xray -test 校验。--browser 使用已安装的 Chrome 和临时独立配置访问本机代理样例。
-- 可选 --read-local 用于刚导入完整 v2rayN 数据的本机比较。只读验证数据库、分组、订阅、加密副本、代理链、可用首跳和生成配置。域名型首跳使用文档保留地址替代，不发起节点解析或订阅请求。已经独立编辑两个库后，内容可能不再一致。
-- Debug 专用 --capture 在隔离目录中驱动真实 WebView2，使用模拟节点、延迟和设备，演练开关、故障提示、订阅编辑、规则、设备互联状态和小窗口。原生发送确认窗口使用生成的测试文本和内存模拟接收端，对比确认与取消行为。独立 InPrivate 检测窗口的验证只访问被拦截的本地测试资源。该模式禁止提升权限、访问检测站点、启动其他程序、读取剪贴板或刷新外部订阅。发布包不包含界面测试入口。
-- 前端位于 FlowRoute\UI。图标源文件为 Ink、Cedar、Clay 和 Classic 的普通与小尺寸 SVG。默认以 Ink 生成 App.ico 和 CakeNet.svg。使用 npm ci 后运行 node logo.cjs 可重新生成九种尺寸的 ICO 和预览图。重新生成图标时，可在 work\tools 中安装 npm 依赖并运行 icons.cjs 和 logo.cjs，后者需要本机 Chrome。
+- 第一条命令执行 Windows 和 Go 的常规测试、真实的本机进程间测试及两个平台的构建。后续命令用于单项检查。选择 `-Mac` 会构建 Mac 的两个架构并生成通用程序。选择 `-Stage` 会输出到 `out/candidate/<版本>`，省略时输出到 `dist/<版本>`。Windows 包在该目录，Mac 包在 `macOS` 子目录。各目录有单独的 SHA256SUMS.txt。
+- Windows 依赖 .NET 10.0.405 同功能带、WebView2、固定散列的 Xray 和 Wintun。Mac 交叉构建需要 Go 1.27.5，使用 [Go 支持的 macOS 13 及以上版本](https://go.dev/wiki/MinimumRequirements#macos-née-os-x-aka-darwin)。两个发布包只含预先指定的文件。Mac 包不含 Windows 核心或个人配置。
+- 只做浏览器测试时，可在 `work/tools` 运行 `npm ci --ignore-scripts` 安装锁定的开发依赖。浏览器测试需要现有 Edge 或 Chrome。先构建 `NativeLink/build.ps1 -Test` 的专用测试程序，在根目录运行 `node work/tools/check-macos.cjs`。使用 Mac 控制页真实资源和会话服务器，配合模拟物理网络、临时设备、回环站点和独立 Chromium 窗口，检查双向配对、拒绝错误输入、登录、重定向、窗口隔离和撤销。测试不操作真实剪贴板。
+- `--capture` 仅 Debug 可用。它使用独立的数据目录、模拟设备和真实 WebView2。在 `work/qa/ui-result.txt` 检查新的时间戳和末行 ALL PASSED。网页窗口检查通过本地 TCP 站点验证 InPrivate 登录、Cookie、同源和跨站拦截。不要把整个测试目录提交到 GitHub。
+- 可选的跨进程登录测试需要先构建 Debug 客户端并准备 Go 环境。它会在回环网络中启动两台模拟设备和真实 WebView2，在绑定浏览器之前与之后分别检查无关进程无法使用网页入口。它会更新同一个界面测试报告，请与完整的 `--capture` 分开运行。
+
+```powershell
+dotnet build FlowRoute
+Push-Location NativeLink
+try {
+    $env:CAKENET_TEST_WEBVIEW = '1'
+    go test -mod=readonly -count=1 -run '^TestWebViewGatedLogin专用 Go 测试子进程，核对管道所有者、独立互联、SSH 和内网页面，在有无回环 Xray 的情况下分别验证。不会创建系统 TUN、安装过滤规则或连接实际内网。仅在本机明确允许时运行可选的 `--read-local` 与 `--read-orca` 等读取本机状态的测试。
+- Release 版本把桌面程序的源码目录映射为固定的 `/_/FlowRoute`，Go 使用 `-trimpath`。制作公开版本前应独立复核依赖、签名、许可、包内容和校验值。Windows 未签名，Mac 未经 Apple Developer ID 签名与公证。
 
 ## 程序边界
 
 - 主界面从受限的本地来源加载，只保留开启代理与关闭代理两个入口。历史 Relay 与代理选择逻辑只用于兼容性或本机测试，不提供系统代理接管或独立应用启动入口。分流在受保护的 TUN 配置中完成。旧版本的代理恢复记录仍可在启动时处理。
 - Catalog 与 V2Database 负责 DPAPI 库、只读导入、订阅合并及分组链路。受保护的连接仅接受由 NodeSpec 和 NodePath 重建的配置。用户原始 Xray JSON、管理接口和任意可执行文件路径不能传入特权内核。只有规则匹配所需的应用路径会出现在规则中。
 - Controller.StartProtected 在启动时检查冲突，固定首跳 IPv4 地址并保留主机名。域名型首跳只使用连接到固定 IPv4 的 HTTPS 查询。检查通过后，用提升权限的专用进程托管内核。双方核对管道两端进程，凭据只经限当前用户的管道和内核标准输入下发，序列化传输缓冲区用后清零。临时内核目录限制为管理员和 SYSTEM。
-- TunnelPlan 使用 [Xray TUN 与 WFP 配置](https://xtls.github.io/en/config/inbounds/tun.html)。全部代理没有直连出站。TrafficGuard 独立持有 [动态 WFP 会话](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_session0)，使用 [入站和出站传输层条件](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-conditions-available-at-each-filtering-layer)。启动和故障状态只安装临时阻止规则。正常运行时，按需分流与已确认的内网 SSH 分别使用受限软许可。按事务切换启动、正常连接和故障限制，保留回环、DHCP 和邻居发现。全部代理时保留 TUN 的 IPv4 和固定的首跳端点。Xray 与保护进程分担私有 IPv4 的阻止规则，详见下方内网 SSH 和已安装客户端的处理。主程序、保护进程或 Windows 过滤服务退出时，临时限制不能持续。
+- TunnelPlan 使用 [Xray TUN 与 WFP 配置](https://xtls.github.io/en/config/inbounds/tun.html)。全部代理没有直连出站。TrafficGuard 独立持有 [动态 WFP 会话](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_session0)，使用 [入站和出站传输层条件](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-conditions-available-at-each-filtering-layer)。启动和故障状态只安装临时阻止规则。按需分流与批准的设备服务分别使用受限软许可。按事务切换启动、正常连接和故障限制，保留回环、DHCP 和邻居发现。全部代理时保留 TUN 的 IPv4 和固定的首跳端点。开启设备直连时 Xray 与保护进程分担私有 IPv4 的阻止规则。主程序、保护进程或 Windows 过滤服务退出时，临时限制不能持续。
 - 专用网卡和默认路由、防护规则读回以及 DNS 应答必须通过验证。运行中定期检查，连接中断时关闭 CakeNet 内置检测窗口并提示用户。检测站点从固定 ID 选择，采用与主界面隔离的 InPrivate 配置，遵循 [Microsoft WebView2 安全建议](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)。禁止网页调用本机桥接、下载、外部协议和弹出窗口。默认浏览器仅由用户单独点击打开。
 - 订阅默认手动更新，开启代理时所有更新在专用网络内进行。测试延迟只允许代理关闭时启动，最多同时发送 6 个请求。每批最多 24 个回环入口，每个入口只允许测试主机和端口。
 
 ## 按需代理
 
+- 真实地址使用同一节点上的[加密 DNS](https://xtls.github.io/en/config/dns.html)。按需代理允许 Xray 在进程内复用有效记录，关闭过期应答。仅匹配 `full:example.com` 的解析器关闭缓存，配置 `skipFallback` 和 `finalQuery`，避免普通查询使用探测连接或探测失败后命中其他缓存。启动时可并行查询一次 `example.net` 来预热普通解析器的 HTTPS 连接，结果不参与就绪判断。全部代理沿用单一无缓存解析器。
+- `Checks/SplitDnsCacheTests.cs` 使用 .NET SDK 自带的 ASP.NET Core，仅在测试进程的回环地址提供 HTTP/2 模拟解析服务。检查连接复用、查询次数、过期刷新、重启清空、临时地址以及检查失败的行为。模拟服务不用真实证书，不更改系统信任或 DNS 设置。正式版只允许固定的 HTTPS 解析地址。
 - 每个场景的 SplitProfile 保存启用状态、清单 ID 与独立的自定义规则。未选择时，旧的出口不会自动转换为本地直连。提升进程只接受有限的内置 ID 和经过二次验证的规则字段。SplitPolicy 按同一顺序生成 [Xray 路由](https://xtls.github.io/en/config/routing.html)和本机预览结果。每个阶段的相邻同类决策合并后输出，规则优先级不变。应用规则匹配真实联网的进程名或完整路径。无法识别进程时使用节点。预览以输入的单个目标作为依据，不会关联浏览器复用的实际连接。
-- 默认出站是拒绝。只有按需模式会生成一个强制 IPv4 的 freedom 出站。站点判断使用可见的 HTTP、TLS、QUIC 主机名。为选中的系统 DNS 查询保留 198.19.0.0/16 的临时地址映射，如能从握手恢复旧缓存中的主机名，就重新按域名匹配。无法识别的临时地址禁止出站。真实地址只向通过节点连接的加密解析服务查询，example.com 的就绪探测不使用临时映射。普通应用自带的加密解析仍可能按规则走本地。与保留段冲突时拒绝启动。
-- 先验证专用网卡、节点和加密 DNS，再以事务载入分流保护条件。TrafficGuard 在 IPv4 ALE 连接层按本次解压且核验的核心映像 ID、物理接口和 TCP 或 UDP 限制例外。该例外按 [WFP 仲裁规则](https://learn.microsoft.com/en-us/windows/win32/fwp/filter-arbitration)使用软许可，不设置 CLEAR_ACTION_RIGHT。传输层继续限制 IPv6、外部 53/853、设备专用地址、临时地址及非必要协议。Xray 保留原生防泄露设置。已核验的设备、回环、地址获取与邻居发现按原有流程处理。受保护连接运行时复核原接口和设备路由。没有创建持久防火墙规则。
+- 默认出站是拒绝。只有按需模式会生成一个强制 IPv4 的 freedom 出站。站点判断使用可见的 HTTP、TLS、QUIC 主机名。为选中的系统 DNS 查询保留 198.19.0.0/16 的临时地址映射，如能从握手恢复旧缓存中的主机名，就重新按域名匹配。无法识别的临时地址禁止出站。普通站点的真实地址只向通过节点连接的加密解析服务查询，example.com 的就绪探测不使用临时映射。普通应用自带的加密解析仍可能按规则走本地。与保留段冲突时拒绝启动。
+- 先验证专用网卡、节点和加密 DNS，再以事务载入分流保护条件。TrafficGuard 在 IPv4 ALE 连接层按本次解压且核验的核心映像 ID、物理接口和 TCP 或 UDP 限制例外。该例外按 [WFP 仲裁规则](https://learn.microsoft.com/en-us/windows/win32/fwp/filter-arbitration)使用软许可，不设置 CLEAR_ACTION_RIGHT。除用户另行确认的单台服务器查询外，传输层继续限制 IPv6、外部 53/853、设备专用地址、临时地址及非必要协议。Xray 保留原生防泄露设置。已核验的设备、回环、地址获取与邻居发现按原有流程处理。受保护连接运行时复核原接口和设备路由。没有创建持久防火墙规则。
 - 网站来自 [v2fly/domain-list-community 的固定版本](https://github.com/v2fly/domain-list-community/tree/4cd51a28285acfbbc095d6e1d92dd625b9e365f0)。常规构建直接嵌入 FlowRoute/Core/SiteLists.txt。可从[固定归档](https://codeload.github.com/v2fly/domain-list-community/zip/4cd51a28285acfbbc095d6e1d92dd625b9e365f0)下载到本机，执行下方脚本复现清单和 MIT 声明。脚本先校验 SHA-256，只读取指定条目的纯文本，拒绝关键词、上游正则和引用语法。更新版本须复核来源、筛选和使用许可。运行时不从 GitHub 拉取规则。
 
 ```powershell
@@ -56,49 +57,13 @@ dotnet build FlowRoute.sln
 
 ## 设备互联
 
-### 代理和互联并用
-
-- 内置 tsnet 的控制、协商和中继连接使用普通 Windows 网络路径。不会给整个互联进程直连权限。代理切换后通过受限管道发起 routeRefresh，触发网络监测、重新绑定传输和路径探测，保留 tsnet 身份和 Orca 监听器。保护暂停时不发起新连接，仍允许本机停止操作。检测到保护进程意外退出时尝试结束内置子进程，无法保证瞬时阻断。
-- MeshCore/proxy_test.go 以 SHA-256 校验随包 Xray，在回环地址运行两个固定目标入口和一个仅接受本机测试协调器、DERP 端口的 SOCKS 测试节点。测试控制端对三个 tsnet 实例设置 OnlyTCP443。检查中继路径、节点字节计数、Orca 双向重绑后的有效载荷、文件接收和原身份重连。没有管理员授权、真实路由接管或外部账户。独立构建 MeshCore 且缺少 Xray 时跳过此用例，完整构建必须通过。
-- 已安装客户端可选。ProtectedMesh 在桌面端经签名校验的官方 CLI 获取同一账户设备，核验 Tailscale 的 Windows 接口 GUID、描述、地址及最佳路由。提升端在启动前复核网卡、每个目的地址的路由和转发状态。仅从 Xray 的全覆盖地址集合中单独处理已核验设备与下述私有 IPv4 段，保留 DNS 和全 IPv6 限制。额外动态阻止规则按原网卡索引、源地址、设备目标集和端口约束双向传输，不创建永久放行规则。网卡或路由变化不会向已有清单添加新设备，出口节点和额外子网路由不在支持范围内。进入 TUN 的原始 100.64.0.0/10 目标在普通 DNS 和用户规则之前阻止。
-
-### 内置核心
-
-- MeshCore 使用 [Tailscale tsnet v1.106.8](https://pkg.go.dev/tailscale.com@v1.106.8/tsnet) 和其本地 API。在 Windows 上由当前用户进程托管，使用用户态网络栈，不注册系统服务，不安装虚拟网卡或修改默认路由。不对外提供本机管理 HTTP 接口。需要整机级访问时，可显式选择已安装的客户端。
-- MeshCore/build.ps1 校验 SDK 的固定 SHA-256，下载经 go.sum 校验的依赖并执行 go mod verify。prepare.ps1 从固定散列的官方模块存档生成工作副本。使用 Go overlay 停用官方系统右键菜单写入，并在上游 Taildrop 检查之前增加同一用户、临时接收窗口和大小限制。原模块缓存保持原样。更新依赖时请复核散列、差异、上游授权条件和测试结果。构建标签去掉日志上传、端口映射、子网广播、出口节点、SSH、Web 管理和自动更新等功能。依赖许可由 notices.ps1 汇总。
-- 构建后，工作区中的 CakeNet.Link.exe 作为资源装入 CakeNet.exe。用户首次手动连接时，桌面程序再将内置副本写入当前账户的专用目录。在只读锁下逐字节核对 SHA-256，使用不继承身份密钥和额外控制地址的子进程环境。Job Object 绑定进程生命周期。请求经私有匿名管道传递，不将文件路径、身份令牌或授权 URL 放入子进程参数。
-- 身份状态使用独立的 ipn.StateStore，由 Windows 用户级 DPAPI 加密后原子写入。读取失败时不会用空身份覆盖。官方浏览器登录只允许规范的 login.tailscale.com 授权路径，UI 只得到可登录标志。收件箱由上游 Taildrop 在用户专属本地目录暂存，文件内容不属于 DPAPI 身份库。
-- 前端只传短期选择值。状态投影排除其他用户、共享、带标签、未知归属或不可用地址，移除密钥和登录链接。操作前重新检查账户和双方身份、地址、网络状态、文件传输权限。内置版通过本机 LocalClient 和稳定设备标识传文件。Native 文件选择和二次确认使用同一只读句柄。停止正在传输的文件可能会断开内置连接，已送达的数据不能撤回。
-- 接收默认关闭。临时接收限 10 分钟，不跨连接保留。处理前核对同一用户，禁用重叠传入请求，限制每次传入文件体为 2 GiB。文件保存使用同目录临时文件，检查长度并附加 Internet Zone 标记后以不覆盖方式提交，不自动打开。
-- 内置远程桌面使用临时本地回环端口。核对 mstsc 进程及连接归属后，再用内置 netstack 直达指定 Windows 对端的 3389。不会回退到系统网络。没有入站远程桌面服务。
-- --embedded 在临时目录中检查选择和图标持久化、登录域名限制、收件箱安全保存、实际内置程序的离线握手、关闭和拒绝被修改的测试副本。MeshCore 的独立测试使用本机的 testcontrol、DERP、STUN 和三个 tsnet 实例，测试模拟登录、设备发现、加密互联、受控收件、固定目的端口和身份恢复。仅测试代码包含模拟协调服务器。
-
-### Orca 项目互联
-
-- 本功能由 CakeNet 的桌面程序和 MeshCore 承载。兼容性按 [Orca 1.4.316](https://github.com/stablyai/orca/tree/v1.4.316) 的 [Windows 客户端](https://github.com/stablyai/orca/blob/v1.4.316/src/shared/remote-runtime/requests/remote-runtime-request-websocket.ts)、[自定义地址](https://github.com/stablyai/orca/blob/v1.4.316/src/renderer/src/components/settings/runtime-environments/pairing/RuntimePairingGeneratorForm.tsx)、[本机转发确认](https://github.com/stablyai/orca/blob/v1.4.316/src/renderer/src/components/runtime-access/RuntimeHostAccessForm.tsx) 和 [已存连接更新](https://github.com/stablyai/orca/blob/v1.4.316/src/main/ipc/runtime-environments/pairing/runtime-environment-pairing-verification.ts) 检查。Orca 自行管理项目、授权和加密会话。CakeNet 不导入设备凭据、访问链接或项目配置。
-- Windows 端只识别当前会话、默认用户安装目录或 Program Files 中的 Orca.exe。先验证端口归属、签名发布者、产品和公司信息，再由子进程核对启动时间、会话和映像名并持有进程句柄。签名检查使用本地信任缓存。Core 只允许同一进程拥有的客户端经 127.0.0.1:17668 访问已选 Mac 的 6768，使用内置 netstack，没有系统网络回退。
-- 反向连接需用户单独勾选并在原生窗口确认，监听仅位于内置 tsnet 的专用 IPv4 地址。校验发送方地址、稳定 ID、当前账户、标签、在线状态及 WhoIs 结果。另需 Windows Orca 自己的网络分享已经启用。连接本机 127.0.0.1:6768 后再次核对已接受连接的进程。CakeNet 不改变主机的防火墙或 Orca 的监听范围。[Orca 生成网络分享](https://github.com/stablyai/orca/blob/v1.4.316/src/main/runtime/rpc/server/pairing/pairing-offer-requests.ts) 可能使其监听所有 IPv4 接口，撤销需在 Orca 内完成。
-- 仅透传根路径 WebSocket 升级和其后字节，限制请求头长度、时间、会话数，拒绝 Origin、Cookie、代理请求或其他路径。握手应答必须对应当前请求。就绪标志和连接数不代表 Orca 已授予权限。身份每两秒检查一次，进程退出、身份失效、已开启的分享监听关闭或用户停止时关闭通道和活动连接。新进程需要重新选择，不持久化反向访问意愿。
-- 测试命令 `dotnet run --project Checks -- --embedded` 使用合成状态验证双向权限投影和未登录拒绝。`--read-orca` 是可选的签名、进程和监听端口只读检查。可选 Go 用例 TestInstalledOrcaSocket 需为当前测试进程设置 CAKENET_TEST_ORCA_BIRTH（已确认的桌面进程 StartTime.ToFileTimeUtc()）。它不连接该端口。
-- `.\MeshCore\build.ps1 -Test` 在隔离网络中运行实际 WebSocket 客户端和模拟 Orca 服务器，测试双向二进制传输、无反向授权、未分享、错误进程、端口冲突、第三台同账户设备、撤销、身份改变和资源释放。Debug 的 --capture 在两种窗口宽度下检查按钮、默认关闭、引导、掩码和模拟状态，禁止触发实际通道和剪贴板。
-
-### 内网 SSH
-
-- `SshProfile` 只接受单条 `ssh [选项] 用户名@主机`，解析受支持的选项 `-CAXY`，禁止附加命令和自定义选项。`SshProfiles` 以独立用途标记调用 [Windows 账户级 DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)，临时文件中也只有加密数据。浏览器只获得版本标识、选项、状态和掩码地址。已保存命令与当次内网访问授权分离。
-- `SshLookup` 仅处理用户明确发起并确认的查询。通过 [DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w) 限定完整域名、禁用后缀搜索、多播和 NetBT，保护期间追加 [DNS_QUERY_NO_WIRE_QUERY](https://learn.microsoft.com/en-us/windows/win32/dns/dns-constants)。只接受原问题对应的 A 或 CNAME 链中的唯一私有 IPv4，拒绝附加区、混合结果、循环和合成地址。用户确认后固定该地址。连接时仍执行原有物理路径检查。
-- `--ssh` 另测账号里的加号、命令注入拒绝、密文损坏、版本变化、无网络缓存查询、模拟 DNS 记录布局、仅在本次授权的 SSH 代理及 X11 转发选项。测试数据全部来自隔离目录，不读取真实 SSH 预设。
-
-- Windows 原生确认后复核 Mac 稳定 ID、账户、地址和物理路径。`MeshCore/ssh.go` 只在内置 tsnet 自身 IPv4 的 2222 端口监听，使用设备身份、来源地址、在线状态与 WhoIs 验证连接。检查客户端和服务器的 [SSH 2.0 标识行](https://www.rfc-editor.org/rfc/rfc4253.html#section-4.2)，随后仅转发字节。未实现 SSH 服务、登录或密钥保管。版本标识检查不能替代主机密钥和用户认证。使用者可在远端执行的操作由服务器授权决定。
-- `SshPipes` 使用当前用户专属的随机命名管道，双方核对进程 PID。授权与数据连接各用独立管道。`SshRoute` 限制单个 RFC 1918 字面地址、固定 TCP 22 和单一物理出口。先用 [IP_UNICAST_IF](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options) 固定接口，独占绑定源地址与临时端口，再提交申请。连接后重新检查，并在运行时定期复核。设备、地址、路由或保护状态异常会终止会话。每次最长 8 小时、最多 6 条并发连接。
-- Xray 继续限制 DNS、IPv6、私有地址的 UDP、ICMP 和除 22 外的常规 TCP 端口。保护进程从启动时即在 ALE 连接及接收层阻止物理网络上的私有非 UDP 通信，补齐 TCP 22、端口 0 和其他协议。只有已就绪的保护会话可接收桌面端在受验证管道发来的目标、源地址、接口及端口集合，不接受程序路径、任意 WFP 条件或网段。
-- 提升端复核上行接口和网关，按[过滤权重](https://learn.microsoft.com/en-us/windows/win32/fwp/filter-weight-assignment)在本子层使用特定于映像、接口和五元组的 ALE 软许可及接口和五元组对应的出站传输层软许可。无入站放行。使用事务更换规则，释放本机端口前请求撤销。正常心跳不重建过滤器，失效 15 秒后在下一次守护检查中收回，迟到的续期不能恢复授权。撤销失败进入阻断状态。
-- Go 测试用一次性身份和仅回应测试消息的 SSH 服务器。跨进程测试在本机模拟协调服务、设备和服务器，保留真实 tsnet、双向 PID 验证、命名管道及 SSH 握手，用回环网卡、临时端口代替真实内网路径。另测代理路径切换、Orca 并用、错误设备、协议拒绝和断开。测试程序不会放入便携包。
-
-### 已安装客户端与兼容性
-
-- 程序使用 CakeNet 名称，项目命名空间和单实例互斥锁保留 FlowRoute 以兼容升级。新安装使用 %LOCALAPPDATA%\CakeNet，原有数据继续使用旧目录。interface.json 仅保存图标与设备模式。原来的加密库和规则不参与外观变更。
-- 仅调用标准目录内经 [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust) 核验的官方程序。使用本机证书缓存验证签名、实际发布者和原始文件名，不做在线吊销查询。仅允许固定的 [Tailscale CLI](https://tailscale.com/docs/reference/tailscale-cli) 功能。若实际系统路由、适配器说明或设备身份不符，停止对端操作。
-- 官方客户端沿用原有身份和网络配置，其断开操作影响整个已安装客户端。客户端切换只保存选择，内置版运行时先断开才能切换。已安装版可先连接再开启全机代理。未验证的设备路径不开放，不能在代理运行时新启用系统级 Tailscale。内置版支持两种开启顺序。
+- `NativeLink` 负责设备身份、单对单 TLS 1.3、服务授权和通道。只使用 Go 标准库的 [crypto/tls](https://pkg.go.dev/crypto/tls#Config) 与 [crypto/x509](https://pkg.go.dev/crypto/x509) 验证证书。双方交换公钥证书，分别固定叶证书并要求对端证明持有匹配私钥。设备握手要求指定 ALPN 和双方证书链验证。Windows 使用 DPAPI，Mac 使用登录钥匙串。私钥不会进入配对码或交给页面。
+- Windows 主动连接一个确认过的 IPv4 和 TCP 48531。Mac 在选定物理网络的私有地址接收。无设备目录、第三方登录、NAT 映射或备用中继。掉线采用带随机抖动的退避重试。连接恢复后重新认证并读取服务目录。网络层不会重发已经提交的登录请求。
+- 每条业务流只能按随机服务标识请求一个本地预先批准的处理器。私网目标仅由提供端决定。撤销、超时和退出会终止相应处理器。传输层采用 smux v2，限制并发、缓冲和控制帧大小。网页、Orca 和 SSH 各自使用独立的数据流。
+- Windows 私网连接经过父进程拥有的管道，双向检查 PID。桌面侧独占源端口，固定物理网卡、源地址、批准的内网 IPv4 和端口。仅在按需代理显式打开设备直连后，保护进程才注册临时设备、站点、SSH 和单次内网 DNS 的受限许可。严格模式不允许此类请求，保留完整的 IPv4、IPv6 和 DNS 阻止策略。动态许可与启动网络比对，设备和 SSH 租约各 15 秒，内网 DNS 不可续期且最长 5 秒。
+- 普通解析走原有策略。经明确同意的单一主机名可以向选定内网 DNS 查询。混合结果或多个不同地址需要手工确认。对外提供的网页服务只拨号到固定私网终点。HTTP 检查请求格式和 Host。HTTPS 检查 CONNECT 目标和 ClientHello 的主机名，浏览器与原站直接完成 TLS 握手。它只限制目的主机和端口，不能检查加密后的 URL 路径。请复核[浏览器代理规则](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)和[直连风险](docs/DIRECT.md)。
+- Mac 通过 AppKit 菜单栏控制。浏览器控制页只监听随机本机端口，限制 Host、Origin、单次凭据、会话、请求长度、内容类型和动作。仅在控制页明确授权后才开启设备监听或共享。网页使用单独的临时 Chromium 窗口。通过系统签名检查后再启动。两端都按回环 TCP 连接的进程归属校验浏览器及其网络子进程。系统登录和 Orca 仍由原应用授权。Windows 站点窗口不提供原生消息桥接。
+- 编译脚本检查两个平台的实际依赖，并从锁定的模块生成第三方声明。打包工具只处理项目图标、固定文档和两个 Mac 可执行文件。重新读取 Universal 2 的两个架构与输入逐字节核对，并验证归档的 Unix 权限和每项内容。
 
 ## 实机验收边界
 
@@ -108,7 +73,59 @@ dotnet build FlowRoute.sln
 2. 使用「全部代理」分别在仅 IPv4 和双栈 Wi-Fi 上开启连接，验证物理接口只能观察到预期节点连接、首跳准备流量及必要链路控制通信。检查系统和浏览器的 DNS、IPv6、WebRTC，核对网站展示的出口。
 3. 在受控环境模拟节点停机、网络切换、代理内核退出，确认没有自动改走默认网络，内置检测窗口关闭。明确区分内核与独立保护进程的生命周期。
 4. 主动关闭及正常退出后核对专用网卡、路由、DNS 与临时过滤规则是否撤销，第三方软件设置是否保持不变。系统重启或保护进程意外终止时，不能依赖动态规则持续阻断。
-5. 分别先启动内置互联、先启动代理，检查 Mac 方向双向 Orca、代理出口及底层网卡流量。再用已安装版的已核验设备检查内外层流量，确认设备地址不会通过错误网卡或代理出站。测试失去网卡、路由变化和设备清单变化时的处理。
-6. 选择「按需代理」，在同一浏览器核对选中与未选中的域名，另检查 Orca 和普通应用的出口。验证关闭独立 DNS、开启加密主机名、缓存地址、网段冲突、切换物理接口和代理失败时的行为。允许直连的站点会看到本地公网 IP。
-7. 在获准的两台测试设备间分别核对直连和中继、地址变化、账户切换、策略限制以及外部 VPN 接管路由时的提示。用不含个人信息的测试文件核对确认、取消、接收和中途断开。操作系统远程桌面登录、Taildrop 接收和真实互联网络切换需单独实测。
-8. 在获准的独立实验网络中，用已知指纹的测试服务器和 Mac 验证内网 SSH。覆盖关闭代理、全部代理、按需代理及两种开启顺序。检查物理网卡只出现授权服务器的指定 TCP 22 连接，普通应用无新增直连权限。确认未选设备无法连接、Orca 互不干扰，并测手动撤销、网络变化和保护异常。
+5. 在按需代理中单独启用设备直连，分别先运行代理、先建立互联。检查网页、SSH、Orca 及代理出口。确认单次内网 DNS 查询与网页、SSH 各用独立授权。撤销一项后其余项应可继续。全部代理和设备直连关闭时，确认没有收到私网许可。
+6. 使用获准的测试站点，分别核对证书、交互式登录、拒绝错误域名、主动撤销、睡眠、换网与网络不可达。未能直连时检查没有出现第三方交换流量。Mac 端还需按[真机验收清单](docs/MACOS.md)验证菜单栏、钥匙串、浏览器签名、系统权限、Orca 和 SSH。
+ .
+} finally {
+    Remove-Item Env:CAKENET_TEST_WEBVIEW -ErrorAction SilentlyContinue
+    Pop-Location
+}
+```
+
+- 在已配置兼容 C 编译器的环境中，可从 `NativeLink` 运行 [Go 数据竞争检测](https://go.dev/doc/articles/race_detector)命令 `go test -mod=readonly -race -shuffle=on -count=8 -timeout=290s ./...`。运行时需启用 cgo。正式构建仍使用纯 Go，不包含测试工具。
+- 在 Mac 从 `NativeLink` 运行 `go test -mod=readonly -count=1 ./...` 会额外检查当前进程的真实路径、回环连接归属和系统签名检查。仅交叉编译时，这些系统行为不算通过真机验证。
+- `--ssh-cross` 启动专用 Go 测试子进程，核对管道所有者、独立互联、SSH 和内网页面，在有无回环 Xray 的情况下分别验证。不会创建系统 TUN、安装过滤规则或连接实际内网。仅在本机明确允许时运行可选的 `--read-local` 与 `--read-orca` 等读取本机状态的测试。
+- Release 版本把桌面程序的源码目录映射为固定的 `/_/FlowRoute`，Go 使用 `-trimpath`。制作公开版本前应独立复核依赖、签名、许可、包内容和校验值。Windows 未签名，Mac 未经 Apple Developer ID 签名与公证。
+
+## 程序边界
+
+- 主界面从受限的本地来源加载，只保留开启代理与关闭代理两个入口。历史 Relay 与代理选择逻辑只用于兼容性或本机测试，不提供系统代理接管或独立应用启动入口。分流在受保护的 TUN 配置中完成。旧版本的代理恢复记录仍可在启动时处理。
+- Catalog 与 V2Database 负责 DPAPI 库、只读导入、订阅合并及分组链路。受保护的连接仅接受由 NodeSpec 和 NodePath 重建的配置。用户原始 Xray JSON、管理接口和任意可执行文件路径不能传入特权内核。只有规则匹配所需的应用路径会出现在规则中。
+- Controller.StartProtected 在启动时检查冲突，固定首跳 IPv4 地址并保留主机名。域名型首跳只使用连接到固定 IPv4 的 HTTPS 查询。检查通过后，用提升权限的专用进程托管内核。双方核对管道两端进程，凭据只经限当前用户的管道和内核标准输入下发，序列化传输缓冲区用后清零。临时内核目录限制为管理员和 SYSTEM。
+- TunnelPlan 使用 [Xray TUN 与 WFP 配置](https://xtls.github.io/en/config/inbounds/tun.html)。全部代理没有直连出站。TrafficGuard 独立持有 [动态 WFP 会话](https://learn.microsoft.com/en-us/windows/win32/api/fwpmtypes/ns-fwpmtypes-fwpm_session0)，使用 [入站和出站传输层条件](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-conditions-available-at-each-filtering-layer)。启动和故障状态只安装临时阻止规则。按需分流与批准的设备服务分别使用受限软许可。按事务切换启动、正常连接和故障限制，保留回环、DHCP 和邻居发现。全部代理时保留 TUN 的 IPv4 和固定的首跳端点。开启设备直连时 Xray 与保护进程分担私有 IPv4 的阻止规则。主程序、保护进程或 Windows 过滤服务退出时，临时限制不能持续。
+- 专用网卡和默认路由、防护规则读回以及 DNS 应答必须通过验证。运行中定期检查，连接中断时关闭 CakeNet 内置检测窗口并提示用户。检测站点从固定 ID 选择，采用与主界面隔离的 InPrivate 配置，遵循 [Microsoft WebView2 安全建议](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)。禁止网页调用本机桥接、下载、外部协议和弹出窗口。默认浏览器仅由用户单独点击打开。
+- 订阅默认手动更新，开启代理时所有更新在专用网络内进行。测试延迟只允许代理关闭时启动，最多同时发送 6 个请求。每批最多 24 个回环入口，每个入口只允许测试主机和端口。
+
+## 按需代理
+
+- 真实地址使用同一节点上的[加密 DNS](https://xtls.github.io/en/config/dns.html)。按需代理允许 Xray 在进程内复用有效记录，关闭过期应答。仅匹配 `full:example.com` 的解析器关闭缓存，配置 `skipFallback` 和 `finalQuery`，避免普通查询使用探测连接或探测失败后命中其他缓存。启动时可并行查询一次 `example.net` 来预热普通解析器的 HTTPS 连接，结果不参与就绪判断。全部代理沿用单一无缓存解析器。
+- `Checks/SplitDnsCacheTests.cs` 使用 .NET SDK 自带的 ASP.NET Core，仅在测试进程的回环地址提供 HTTP/2 模拟解析服务。检查连接复用、查询次数、过期刷新、重启清空、临时地址以及检查失败的行为。模拟服务不用真实证书，不更改系统信任或 DNS 设置。正式版只允许固定的 HTTPS 解析地址。
+- 每个场景的 SplitProfile 保存启用状态、清单 ID 与独立的自定义规则。未选择时，旧的出口不会自动转换为本地直连。提升进程只接受有限的内置 ID 和经过二次验证的规则字段。SplitPolicy 按同一顺序生成 [Xray 路由](https://xtls.github.io/en/config/routing.html)和本机预览结果。每个阶段的相邻同类决策合并后输出，规则优先级不变。应用规则匹配真实联网的进程名或完整路径。无法识别进程时使用节点。预览以输入的单个目标作为依据，不会关联浏览器复用的实际连接。
+- 默认出站是拒绝。只有按需模式会生成一个强制 IPv4 的 freedom 出站。站点判断使用可见的 HTTP、TLS、QUIC 主机名。为选中的系统 DNS 查询保留 198.19.0.0/16 的临时地址映射，如能从握手恢复旧缓存中的主机名，就重新按域名匹配。无法识别的临时地址禁止出站。普通站点的真实地址只向通过节点连接的加密解析服务查询，example.com 的就绪探测不使用临时映射。普通应用自带的加密解析仍可能按规则走本地。与保留段冲突时拒绝启动。
+- 先验证专用网卡、节点和加密 DNS，再以事务载入分流保护条件。TrafficGuard 在 IPv4 ALE 连接层按本次解压且核验的核心映像 ID、物理接口和 TCP 或 UDP 限制例外。该例外按 [WFP 仲裁规则](https://learn.microsoft.com/en-us/windows/win32/fwp/filter-arbitration)使用软许可，不设置 CLEAR_ACTION_RIGHT。除用户另行确认的单台服务器查询外，传输层继续限制 IPv6、外部 53/853、设备专用地址、临时地址及非必要协议。Xray 保留原生防泄露设置。已核验的设备、回环、地址获取与邻居发现按原有流程处理。受保护连接运行时复核原接口和设备路由。没有创建持久防火墙规则。
+- 网站来自 [v2fly/domain-list-community 的固定版本](https://github.com/v2fly/domain-list-community/tree/4cd51a28285acfbbc095d6e1d92dd625b9e365f0)。常规构建直接嵌入 FlowRoute/Core/SiteLists.txt。可从[固定归档](https://codeload.github.com/v2fly/domain-list-community/zip/4cd51a28285acfbbc095d6e1d92dd625b9e365f0)下载到本机，执行下方脚本复现清单和 MIT 声明。脚本先校验 SHA-256，只读取指定条目的纯文本，拒绝关键词、上游正则和引用语法。更新版本须复核来源、筛选和使用许可。运行时不从 GitHub 拉取规则。
+
+```powershell
+.\work\tools\Build-DomainLists.ps1 -Archive .\domain-list-community.zip
+```
+
+## 设备互联
+
+- `NativeLink` 负责设备身份、单对单 TLS 1.3、服务授权和通道。只使用 Go 标准库的 [crypto/tls](https://pkg.go.dev/crypto/tls#Config) 与 [crypto/x509](https://pkg.go.dev/crypto/x509) 验证证书。双方交换公钥证书，分别固定叶证书并要求对端证明持有匹配私钥。设备握手要求指定 ALPN 和双方证书链验证。Windows 使用 DPAPI，Mac 使用登录钥匙串。私钥不会进入配对码或交给页面。
+- Windows 主动连接一个确认过的 IPv4 和 TCP 48531。Mac 在选定物理网络的私有地址接收。无设备目录、第三方登录、NAT 映射或备用中继。掉线采用带随机抖动的退避重试。连接恢复后重新认证并读取服务目录。网络层不会重发已经提交的登录请求。
+- 每条业务流只能按随机服务标识请求一个本地预先批准的处理器。私网目标仅由提供端决定。撤销、超时和退出会终止相应处理器。传输层采用 smux v2，限制并发、缓冲和控制帧大小。网页、Orca 和 SSH 各自使用独立的数据流。
+- Windows 私网连接经过父进程拥有的管道，双向检查 PID。桌面侧独占源端口，固定物理网卡、源地址、批准的内网 IPv4 和端口。仅在按需代理显式打开设备直连后，保护进程才注册临时设备、站点、SSH 和单次内网 DNS 的受限许可。严格模式不允许此类请求，保留完整的 IPv4、IPv6 和 DNS 阻止策略。动态许可与启动网络比对，设备和 SSH 租约各 15 秒，内网 DNS 不可续期且最长 5 秒。
+- 普通解析走原有策略。经明确同意的单一主机名可以向选定内网 DNS 查询。混合结果或多个不同地址需要手工确认。对外提供的网页服务只拨号到固定私网终点。HTTP 检查请求格式和 Host。HTTPS 检查 CONNECT 目标和 ClientHello 的主机名，浏览器与原站直接完成 TLS 握手。它只限制目的主机和端口，不能检查加密后的 URL 路径。请复核[浏览器代理规则](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)和[直连风险](docs/DIRECT.md)。
+- Mac 通过 AppKit 菜单栏控制。浏览器控制页只监听随机本机端口，限制 Host、Origin、单次凭据、会话、请求长度、内容类型和动作。仅在控制页明确授权后才开启设备监听或共享。网页使用单独的临时 Chromium 窗口。系统登录和 Orca 仍由原应用授权。Windows 站点窗口不提供原生消息桥接。
+- 编译脚本检查两个平台的实际依赖，并从锁定的模块生成第三方声明。打包工具只处理项目图标、固定文档和两个 Mac 可执行文件。重新读取 Universal 2 的两个架构与输入逐字节核对，并验证归档的 Unix 权限和每项内容。
+
+## 实机验收边界
+
+自动验证不能代替管理员权限下的 Windows 联网测试。请在可回滚且获准的 Windows 环境核对以下场景。
+
+1. 取消 UAC、其他代理已启动或保护条件不满足时，验证首页状态与系统网络一致。
+2. 使用「全部代理」分别在仅 IPv4 和双栈 Wi-Fi 上开启连接，验证物理接口只能观察到预期节点连接、首跳准备流量及必要链路控制通信。检查系统和浏览器的 DNS、IPv6、WebRTC，核对网站展示的出口。
+3. 在受控环境模拟节点停机、网络切换、代理内核退出，确认没有自动改走默认网络，内置检测窗口关闭。明确区分内核与独立保护进程的生命周期。
+4. 主动关闭及正常退出后核对专用网卡、路由、DNS 与临时过滤规则是否撤销，第三方软件设置是否保持不变。系统重启或保护进程意外终止时，不能依赖动态规则持续阻断。
+5. 在按需代理中单独启用设备直连，分别先运行代理、先建立互联。检查网页、SSH、Orca 及代理出口。确认单次内网 DNS 查询与网页、SSH 各用独立授权。撤销一项后其余项应可继续。全部代理和设备直连关闭时，确认没有收到私网许可。
+6. 使用获准的测试站点，分别核对证书、交互式登录、拒绝错误域名、主动撤销、睡眠、换网与网络不可达。未能直连时检查没有出现第三方交换流量。Mac 端还需按[真机验收清单](docs/MACOS.md)验证菜单栏、钥匙串、浏览器签名、系统权限、Orca 和 SSH。

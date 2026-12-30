@@ -62,5 +62,5 @@ internal static class SplitCatalog
     }
     internal static string[] Variants(IEnumerable<string> names)=>names.SelectMany(n=>new[]{n,n.ToLowerInvariant(),n.ToUpperInvariant()})
         .Distinct(StringComparer.Ordinal).ToArray();
-    internal static string[] CorePrograms=>["CakeNet",Path.GetFileNameWithoutExtension(LinkProcess.FileName),"tailscaled","tailscale"];
+    internal static string[] CorePrograms=>["CakeNet",Path.GetFileNameWithoutExtension(LinkProcess.FileName)];
 }

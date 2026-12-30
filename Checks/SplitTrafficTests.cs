@@ -9,6 +9,67 @@ using System.Text.Json.Nodes;
 
 internal static partial class Checks
 {
+    // Exercise UDP process attribution too. Peer discovery and direct traffic
+    // use UDP, which Windows tracks separately from TCP. Restrict both test
+    // outlets to explicit loopback sinks and require an actual round trip.
+    private static async Task LinkDatagram(string config,bool localLink)
+    {
+        var root=JsonNode.Parse(config)!;
+        int port=DualPort();
+        using var local=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));
+        using var proxy=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));
+        foreach(var output in root["outbounds"]!.AsArray())
+        {
+            var tag=output!["tag"]!.ToString();
+            if(tag is not ("local" or "proxy"))continue;
+            output["protocol"]="freedom";
+            output["settings"]=new JsonObject{["redirect"]=(tag=="local"?local:proxy).Client.LocalEndPoint!.ToString()};
+        }
+        // Substitute only the source identity. The tested process is the
+        // check runner, and the embedded client never has a test mode.
+        string linkPath=Apps.InstalledPath(LinkProcess.RuntimePath).Replace('\\','/');
+        string testPath=Apps.InstalledPath(Environment.ProcessPath!).Replace('\\','/');
+        var rules=root["routing"]!["rules"]!.AsArray();
+        bool replaced=false;
+        foreach(var rule in rules)
+        {
+            if(rule!["process"] is not JsonArray paths)continue;
+            if(paths.Any(p=>p!.ToString()==Path.GetFileNameWithoutExtension(LinkProcess.FileName)))
+                paths.Add(Path.GetFileNameWithoutExtension(testPath));
+            if(paths.Count==1&&paths[0]!.ToString()==linkPath)
+            {
+                paths[0]=testPath;
+                replaced=true;
+            }
+        }
+        Assert(replaced==localLink,"UDP fixture has the expected exact path preference");
+        root["inbounds"]=new JsonArray(new JsonObject{["tag"]="device",["listen"]="127.0.0.1",["port"]=port,
+            ["protocol"]="dokodemo-door",["settings"]=new JsonObject{["address"]="127.0.0.2",["port"]=3478,["network"]="tcp,udp"}});
+        LocalTestResolvers(root);
+        using var core=new Engine();
+        using var limit=new CancellationTokenSource(8000);
+        var ct=limit.Token;
+        await core.StartConfig(root.ToJsonString(),port,ct);
+        var input=new IPEndPoint(IPAddress.Loopback,port);
+        var stack=System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+        while(!stack.GetActiveUdpListeners().Contains(input))await Task.Delay(15,ct);
+        foreach(var bind in new[]{IPAddress.Loopback,IPAddress.Any})
+        {
+            using var client=new UdpClient(AddressFamily.InterNetwork);
+            client.ExclusiveAddressUse=true;
+            client.Client.Bind(new IPEndPoint(bind,0));
+            byte[] bytes=Encoding.ASCII.GetBytes("Synthetic private connection test "+bind);
+            await client.SendAsync(bytes,input,ct);
+            while(local.Available==0&&proxy.Available==0)await Task.Delay(10,ct);
+            var destination=local.Available>0?local:proxy;
+            var received=await destination.ReceiveAsync(ct);
+            await destination.SendAsync(received.Buffer,received.RemoteEndPoint,ct);
+            var echoed=await client.ReceiveAsync(ct);
+            Assert((destination==local)==localLink&&local.Available==0&&proxy.Available==0&&bytes.SequenceEqual(echoed.Buffer),
+                "Xray UDP round trip at "+bind+" via "+(localLink?"local":"proxy")+" per embedded transport preference");
+        }
+    }
+
     // Exercise actual Xray dispatch and Windows process attribution without a TUN,
     // a real DNS service or a network change. Both outlets terminate on loopback.
     private static async Task SplitTraffic(Scene scene)
@@ -22,10 +83,18 @@ internal static partial class Checks
         var root=JsonNode.Parse(plan.Build(FixtureNetwork()))!;
         root["outbounds"]![1]!["settings"]!["address"]="127.0.0.1";
         root["outbounds"]!.AsArray().Last()!["settings"]=new JsonObject{["redirect"]=local.LocalEndpoint.ToString()};
-        root["dns"]!["servers"]![0]="https://127.0.0.2/dns-query";
+        LocalTestResolvers(root);
         var sniff=root["inbounds"]![0]!["sniffing"]!.DeepClone();
         root["inbounds"]=new JsonArray(new JsonObject{["tag"]="device",["listen"]="127.0.0.1",["port"]=port,
             ["protocol"]="socks",["settings"]=new JsonObject{["auth"]="noauth",["udp"]=false},["sniffing"]=sniff});
+        if(plan.LocalLink)
+        {
+            // The real network host never accepts test URLs. Bind the same
+            // generated exact-path rule to the signed Windows test client.
+            var route=root["routing"]!["rules"]!.AsArray().Single(rule=>
+                rule!["process"] is JsonArray a&&a.Count==1&&a[0]!.ToString()==Apps.InstalledPath(LinkProcess.RuntimePath).Replace('\\','/'))!;
+            route["process"]![0]=Apps.InstalledPath(Path.Combine(Environment.SystemDirectory,"curl.exe")).Replace('\\','/');
+        }
         using var core=new Engine();
         using var timeout=new CancellationTokenSource(18000);
         var token=timeout.Token;
@@ -166,7 +235,7 @@ internal static partial class Checks
         await Web("stream.googlevideo.com",true);
         await Web("github.com",scene.Split!.Groups.Contains("source"));
         await Web("notgoogle.com",false);
-        await Tool(scene.Split.Groups.Contains("tools"));
+        await Tool(scene.Split.Groups.Contains("tools")&&!plan.LocalLink);
         if(!scene.Split.Groups.Contains("tools"))
         {
             await TlsHello("www.google.com",true);

@@ -152,15 +152,20 @@ internal static partial class Checks
             }
             int before=ok.Heads;
             var many=Enumerable.Range(0,171).Select(i=>Target("fixture-"+i,ok.Port)).ToArray();
-            using(var full=new LatencyJob(4,true,many,probe.Run))
+            // A fast loopback batch can finish between UI samples. Measure
+            // the actual begin/end events, including short-lived overlaps.
+            int current=0,max=0;
+            var counter=new object();
+            Task Counted(ProbeTarget[] targets,Action<string> begin,Action<Reading> end,CancellationToken cancel)=>
+                probe.Run(targets,id=>{lock(counter){begin(id);max=Math.Max(max,++current);}},
+                    value=>{lock(counter){end(value);current--; }},cancel);
+            using(var full=new LatencyJob(4,true,many,Counted))
             {
-                int max=0;
-                for(int i=0;i<800&&!full.Completion.IsCompleted;i++){max=Math.Max(max,full.Read(171).Testing.Length);await Task.Delay(35);}
-                await full.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+                await full.Completion.WaitAsync(TimeSpan.FromSeconds(35));
                 var report=full.Read(0);
                 Assert(report is {Done:171,Ok:171,Running:false}&&ok.Heads-before==171&&report.Results.Select(r=>r.Id).Distinct().Count()==171,
                     "171 simulated nodes complete through real Xray and a loopback HTTPS fixture");
-                Assert(max<=LatencyProbe.Parallelism&&max>1,"parallelism bound enforced");
+                Assert(current==0&&max<=LatencyProbe.Parallelism&&max>1,"parallelism bound enforced, observed peak "+max);
             }
             await LatencyControllerChecks(ok.Port);
         }

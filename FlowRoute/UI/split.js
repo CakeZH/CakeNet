@@ -17,6 +17,18 @@ function routingHeader(){
     <p>${note}${locked?'<strong>请先关闭代理再编辑。</strong>':''}</p>
   </section>`;
 }
+function linkRouteCard(inPanel=false){
+  if(!selective())return '';
+  const on=!!scene().split.localLink,locked=data.status.active;
+  const hint=!data.status.ready
+    ?(inPanel?'当前互联跟随 Windows 网络。':'')+(on?'开启按需代理后，设备互联只走直连。':'开启按需代理后，暂停设备互联。')
+    :on?'与 Mac 直接连接，网络不可达时自动重试。':'设备互联已暂停。';
+  return `<div class="between link-route ${inPanel?'in-panel':'card'}">
+    <div class="pair grow"><strong>设备直连</strong>
+      <small>${hint}${locked?'关闭代理后可更改。':''}</small></div>
+    ${sw(on,'split-link','设备直连','',locked)}
+  </div>`;
+}
 function splitPanel(){
   const locked=data.status.active,groups=scene().split.groups;
   const entry=g=>{
@@ -39,7 +51,7 @@ function splitPanel(){
   return `<div class="section-head split-head"><h2>走代理的应用和网站</h2><div class="actions">
     ${changed&&!locked?btn('恢复推荐','rotate-ccw','split-reset','','mini'):''}
     ${btn('试试规则','scan-search','split-preview','','mini')}</div></div>
-    <div class="pack-columns">${column('应用',true)}${column('网站',false)}</div>`;
+    <div class="pack-columns">${column('应用',true)}${column('网站',false)}</div>${linkRouteCard()}`;
 }
 function splitDetail(id){
   const g=data.splitGroups.find(g=>g.id===id);
@@ -61,7 +73,7 @@ function splitDetail(id){
 function splitHelp(){
   modal('匹配顺序与限制',`<div class="stack sm">
     <h3>先看应用，再看网站</h3>
-    <p>阻止规则优先。CakeNet 和设备互联的公网连接使用代理。其余按自定义应用、应用清单、自定义域名、自定义 IP、网站清单的顺序判断。相同类型优先匹配更具体的域名或网段。</p>
+    <p>阻止规则优先。CakeNet 自身的联网请求默认走代理。只有开启「设备直连」时，才允许设备互联使用本地网络。其余按自定义应用、应用清单、自定义域名、自定义 IP、网站清单的顺序判断。相同类型优先匹配更具体的域名或网段。</p>
     <p>例如，Orca 访问普通网站也走代理。把浏览器设为本地直连，会让它访问清单中的网站时也走本地。各服务可能共用域名。</p>
     <h3>哪些情况无法识别</h3>
     <p>无法识别应用时默认走代理。应用自带加密 DNS、隐藏主机名或直接连接 IP 时，可能无法匹配网站。敏感访问请用「全部代理」。</p>
@@ -96,7 +108,7 @@ async function previewResult(){
   }else target=target.replace(/^\[|\]$/g,'');
   $('#preview-target').value=target;$('#preview-app').value=app;
   const result=await call('preview-rule',{target,app});
-  const routes={v2ray:['走代理','blue'],direct:['本地直连','green'],block:['阻止连接','red'],mesh:['设备互联',''],system:['本机连接','']};
+  const routes={v2ray:['走代理','blue'],direct:['本地直连','green'],block:['阻止连接','red'],system:['本机连接','']};
   const [title,style]=routes[result.exit];
   $('#preview-answer').innerHTML=`<div class="between"><strong>${esc(result.target)}</strong>${tag(title,style)}</div><p>${esc(result.reason)}</p>`;
 }
@@ -118,6 +130,18 @@ async function splitGo(action,id){
       s.split??={groups:recommendedGroups(),rules:duplicateRules(s.rules.filter(r=>r.exit==='block'))};
       s.split.enabled=on;filter='all';query='';
       await save(c,'已保存，开启代理时生效');view.scrollTop=0;return;
+    }
+    case 'link':{
+      if(!selective(s))throw Error('请先选择按需代理。');
+      if(s.split.localLink){
+        s.split.localLink=false;await save(c,'已保存，开启按需代理后暂停设备互联');return;
+      }
+      modal('设备直连',`<div class="stack sm">
+        <p>在这个场景使用按需代理时，两台 CakeNet 只会直接连接。无法直达时自动重试，不使用中继。</p>
+        ${tip('直连的另一台电脑可能看到你的本地公网 IP。只在允许设备互联的网络使用。','','shield-check')}
+        <p>Orca 的 AI、网站和其他应用仍按原规则分流。此选项不会开启 SSH 或共享局域网。</p>
+      </div>`,async()=>{s.split.localLink=true;await save(c,'已保存，开启按需代理后可同时直连')},'开启设备直连');
+      return;
     }
     case 'toggle':{
       const list=s.split.groups;

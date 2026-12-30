@@ -11,7 +11,6 @@ internal sealed class OrcaDesktop : IDisposable
     internal int Pid=>process.Id;
     internal long Birth {get;}
     private OrcaDesktop(Process p,FileStream image,long birth){process=p;file=image;Birth=birth;}
-    internal static string PrivateEndpoint(string ip)=>MeshSnapshot.Address(ip)+":6768";
     internal static bool SupportedPath(string path)
     {
         if(!Path.IsPathFullyQualified(path))return false;
@@ -54,7 +53,7 @@ internal sealed class OrcaDesktop : IDisposable
     public void Dispose(){file.Dispose();process.Dispose();}
 }
 
-internal sealed partial class EmbeddedTailscale
+internal sealed partial class NativeLink
 {
     internal OrcaLink? Orca=>IsOpen?last.Orca:null;
     internal async Task StartOrca(MeshPeer target,bool shared)
@@ -63,7 +62,7 @@ internal sealed partial class EmbeddedTailscale
         var q=Request("orcaStart",target.Address,enable:shared);
         if(q.Peer!=target.DeviceId)throw NotReady();
         using var desktop=await Task.Run(OrcaDesktop.Inspect);
-        var result=await Run(w=>w.Call(new{q.Op,q.Self,q.Peer,q.Owner,q.Address,q.Enable,desktop.Pid,desktop.Birth}));
+        var result=await Run(w=>w.Call(new{q.Op,q.Self,q.Peer,q.Address,q.Enable,desktop.Pid,desktop.Birth}));
         if(!result.GetProperty("started").GetBoolean())
             throw new InvalidOperationException(result.GetProperty("reason").GetString() switch {
                 "busy"=>"本机 Orca 通道端口 17668 已被占用。请关闭冲突程序，再试一次。",
@@ -80,8 +79,8 @@ internal sealed partial class EmbeddedTailscale
     }
     internal string PairingAddress(MeshPeer target,bool shareWindows)
     {
-        if(!IsOpen||!last.Connected||last.Orca is not {Active:true} info||target.Platform!="macOS"||
+        if(!IsOpen||!last.Connected||last.Orca is not {Active:true,Issue:not "reconnecting"} info||!target.Online||target.Platform!="macOS"||
            target.DeviceId!=last.OrcaPeer||shareWindows&&!info.Shared)throw NotReady();
-        return shareWindows?OrcaDesktop.PrivateEndpoint(last.Self!.Address):OrcaDesktop.Loopback;
+        return OrcaDesktop.Loopback;
     }
 }

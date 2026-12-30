@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Test,[switch]$Stage)
+param([switch]$Test,[switch]$Stage,[switch]$Mac)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
@@ -24,12 +24,12 @@ try {
     if((Get-FileHash -LiteralPath (Join-Path $deps 'xray\xray.exe') -Algorithm SHA256).Hash -ne $exeHash){throw 'Unexpected core binary.'}
     if((Get-FileHash -LiteralPath (Join-Path $deps 'xray\wintun.dll') -Algorithm SHA256).Hash -ne $driverHash){throw 'Unexpected Wintun binary.'}
     if((Get-AuthenticodeSignature -LiteralPath (Join-Path $deps 'xray\wintun.dll')).Status -ne 'Valid'){throw 'Invalid driver signature.'}
-    & (Join-Path $PSScriptRoot 'MeshCore\build.ps1') -Test:$Test
+    & (Join-Path $PSScriptRoot 'NativeLink\build.ps1') -Test:$Test -Mac:$Mac -Stage:$Stage
     if($Test) {
         dotnet run --project Checks
         if($LASTEXITCODE){throw 'Local tests failed.'}
         dotnet run --no-build --project Checks -- --ssh-cross
-        if($LASTEXITCODE){throw 'Desktop SSH integration failed.'}
+        if($LASTEXITCODE){throw 'Desktop direct-link integration failed.'}
     }
     $dest=Join-Path $PSScriptRoot 'out\publish'
     dotnet publish FlowRoute\FlowRoute.csproj -c Release -r win-x64 --self-contained true -p:RuntimeFrameworkVersion=10.0.16 -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $dest -v:minimal
@@ -52,7 +52,7 @@ try {
     # credentials cannot be picked up by a recursive archive or a loose wildcard.
     $notices=@('Domain-List-Community.txt','DotNet-Desktop.txt','DotNet-Notices.txt','DotNet.txt','Embedded-Notices.txt',
         'Lucide.txt','README.md','WebView2-Notices.txt','WebView2.txt','Wintun.txt','Xray-MPL-2.0.txt')
-    $documents=@('LICENSE','QUICKSTART.txt','PRIVACY.md','SECURITY.md','docs/GUIDE.md','docs/ENGLISH.md')+
+    $documents=@('LICENSE','QUICKSTART.txt','PRIVACY.md','SECURITY.md','docs/GUIDE.md','docs/ENGLISH.md','docs/DIRECT.md')+
         @($notices|ForEach-Object {'Licenses/'+$_})
     foreach($relative in $documents){
         $source=Get-Item -LiteralPath (Join-Path $PSScriptRoot $relative)

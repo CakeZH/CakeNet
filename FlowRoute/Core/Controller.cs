@@ -6,35 +6,35 @@ internal sealed partial class Controller : IDisposable
     internal Config Settings { get; private set; }
     internal EnginePrefs Preferences { get; private set; }
     internal UserOptions Options {get;set;}=UserOptions.Open();
-    internal EmbeddedTailscale Link {get;}=new();
+    internal NativeLink Link {get;}=new();
     private Tunnel? device;
     private string notice="";
     internal event Action? ProtectionChanged;
     private void NotifyChange(bool lostSupervisor)
     {
-        // Watch runs on the pipe reader, even if the UI is busy transferring a file.
+        // Watch runs on the pipe reader, even if the UI is busy.
         // Only a supervisor failure needs this. A held session still blocks traffic,
         // and a deliberate switch-off unsubscribes before closing the pipe.
-        Link.RevokeSsh("protection");
-        if(lostSupervisor)Link.Interrupt();
+        Link.RevokeMac();Link.RevokeSsh("protection");
+        Link.Interrupt();
         ProtectionChanged?.Invoke();
     }
     internal bool Active=>device!=null;
+    internal Tunnel LookupSession()
+    {
+        if(!MayConnect||device==null)
+            throw new InvalidOperationException("需要开启「按需代理」和「设备直连」才可在代理期间查询内网。");
+        return device;
+    }
     internal Task ShareSsh(MeshPeer peer,SshRoute path,string user,bool alias,SshProfile? profile)
     {
-        if(Opening||Active&&!Ready)throw new InvalidOperationException("请等待代理网络恢复。");
+        if(!MayConnect)throw new InvalidOperationException("请等待设备直连恢复。");
         return Link.StartSsh(peer,path,user,alias,device,profile);
     }
     internal bool Updating=>cancelFeeds!=null;
     internal bool Device=>Active;
-    internal ProtectedMesh? InstalledProfile=>device?.Mesh;
-    internal bool InstalledRoute(string local,string remote)=>
-        (!Active||Ready&&InstalledProfile?.Allows(local,remote)==true)&&MeshSnapshot.HasRoute(local,remote);
-    internal async Task RefreshLinkRoute()
-    {
-        if(!shuttingDown&&!Held&&!await Link.RefreshRoute())
-            notice="网络已切换。内置互联暂未恢复，请到「设备互联」重新连接。";
-    }
+    internal bool MayConnect=>!Opening&&(!Active||Ready&&device!.DeviceDirect);
+    internal Task RefreshLinkRoute()=>Task.CompletedTask;
     internal bool Ready=>device is {Alive:true,Held:false};
     internal bool Held=>device?.Held==true;
     internal bool Opening {get; private set;}
@@ -127,13 +127,17 @@ internal sealed partial class Controller : IDisposable
         Opening=true;
         try
         {
-            var network=await ProtectedMesh.Capture(snapshot);
             var endpoint=await ProtectedDns.Pin((path.Previous??path.Main).Checked().Host);
-            var plan=TunnelPlan.ForScene(path,endpoint,Settings.Active,network);
+            var plan=TunnelPlan.ForScene(path,endpoint,Settings.Active);
             await Engine.CheckConfig(plan.Build(snapshot));
             if(shuttingDown)throw new OperationCanceledException();
             var session=new Tunnel();
+            if(!plan.Selective||!plan.LocalLink)
+            {
+                if(Link.IsOpen)await Link.Close();
+            }
             Link.Broker?.Switching();
+            Link.Direct.Switching();
             await session.Open(plan);
             device=session;
             device.Changed+=NotifyChange;
@@ -142,9 +146,9 @@ internal sealed partial class Controller : IDisposable
             if(Ready)
             {
                 if(Link.Broker is {Active:true} broker)await broker.Attach(session);
-                await RefreshLinkRoute();
+                if(plan.LocalLink&&plan.Selective)await Link.Direct.Attach(session);
             }
-            else Link.RevokeSsh("protection");
+            else Link.Interrupt();
         }
         catch{Stop();throw;}
         finally{Opening=false;}
@@ -155,12 +159,13 @@ internal sealed partial class Controller : IDisposable
         if(device!=null)
         {
             Link.Broker?.Switching();
+            Link.Direct.Switching();
             device.Changed-=NotifyChange;
             device.Dispose();
             if(device.CleanupPending){Link.RevokeSsh("protection");notice="网络保护进程仍在退出，暂时无法确认网络已恢复。请稍候并重新检查。";}
             device=null;
         }
-        Link.Broker?.Direct();
+        Link.Broker?.Direct();Link.Direct.Direct();
         runningBytes=null;
     }
     internal Task Apply(Config next)
@@ -185,7 +190,7 @@ internal sealed partial class Controller : IDisposable
     internal object Status()
     {
         Poll();
-        return new{active=Active,device=Active,ready=Ready,embeddedActive=Link.IsOpen,orca=Link.Orca,ssh=Link.Ssh,held=Held,issue=device?.Message??"",
+        return new{active=Active,device=Active,ready=Ready,embeddedActive=Link.IsOpen,linkConnected=Link.Connected,linkConnecting=Link.Connecting,sharingSites=Link.SharingSites,orca=Link.Orca,ssh=Link.Ssh,mac=Link.Mac,held=Held,issue=device?.Message??"",
             feeds=FeedStatus(),pendingNode=NodePending(),notice};
     }
     internal object State()
@@ -196,7 +201,7 @@ internal sealed partial class Controller : IDisposable
         string? conflict=Active?null:TunnelPlan.Blocker(view);
         return new {version=SupportSummary.Version,config=Settings,apps,status,splitGroups=SplitCatalog.Groups,deviceBlock=conflict,hasNode=SelectedPath!=null,
             brand=Options.Icon,embeddedActive=Link.IsOpen,meshActive=Link.IsOpen||view.Adapters.Any(MeshSnapshot.IsInterface),
-            installedMesh=InstalledProfile!=null,
+            installedMesh=false,
             otherVpn=!Active&&view.Adapters.Any(n=>n.Online&&n.Kind=="vpn"),
             sites=PrivacySites.List,
             library=library.View(File.Exists(V2Database.FromConfig(p.FilePath))),

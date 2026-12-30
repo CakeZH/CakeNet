@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CakeNet · 设备互联</title>
+<link rel="icon" href="/cake.svg"><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><img src="/cake.svg" width="35" height="35" alt=""><strong>CakeNet</strong><span>Mac</span><button data-act="quit" class="text">退出 CakeNet</button></header>
+<main>
+<div class="line"><h1>设备互联</h1><span class="badge" id="status">准备中</span></div>
+<p id="hint" role="status">正在打开本机控制页…</p>
+<section id="devices" hidden>
+ <div class="line">
+  <h2 id="me">这台 Mac</h2>
+  <div id="paired" class="line" hidden>
+   <button class="text" id="manage" data-act="manage" aria-expanded="false" aria-controls="identity">管理配对</button>
+   <button id="toggle" class="solid" data-act="connect">开始直连</button>
+  </div>
+ </div>
+ <div id="identity">
+ <div class="line"><label>Mac 指纹</label><code id="finger"></code></div>
+ <div class="line"><label for="nic">接收连接的本机地址</label><select id="nic"></select></div>
+ <div class="line"><small id="peer"></small><button data-act="card">复制 Mac 配对码</button></div>
+ <div id="pair">
+  <label for="code">Windows 配对码</label>
+  <div class="line"><input type="password" autocomplete="off" id="code" maxlength="1550" placeholder="从 Windows 的「设备互联」复制"><button class="solid" data-act="pair">配对并连接</button></div>
+ </div>
+ <button class="text danger" data-act="forget" id="forget" hidden>解除配对</button>
+ </div>
+</section>
+<div id="work" hidden>
+<section>
+ <div class="line"><h2>Windows 共享的网页</h2></div>
+ <div id="remote"></div>
+ <small>使用 Chrome、Edge、Brave 或 Chromium 独立登录。结束后回到这里点「关闭窗口」。</small>
+</section>
+<section>
+ <div class="line"><h2>共享本侧内网页面</h2><button data-act="add" id="add">＋ 添加网站</button></div>
+ <div id="local"></div>
+ <small>按网站授权，包含同一域名和端口下的全部路径。最多 8 小时。</small>
+</section>
+<details id="services"><summary>Orca 与 SSH</summary><div id="extras"></div></details>
+</div>
+<details><summary>直连条件和使用方法</summary>
+ <p>先复制两台电脑的配对码并交给对方，核对指纹后分别连接。由 Windows 主动连接这台 Mac 的 TCP 48531 端口。只能在你有权使用的网络中操作。</p>
+ <p>同一局域网通常可直接使用。跨网络需要 Windows 能直接到达 Mac。CakeNet 不自动修改路由器或系统防火墙，也没有中继。Windows 开代理时，请选「按需代理」并打开「设备直连」。</p>
+ <p>只分享允许对方访问的网站。登录信息由网站处理。跳转到其他域名会被拦截。打开 Mac 版不会更改系统代理。</p>
+ <p>关闭标签页后，已开启的共享会继续。点菜单栏中的 CakeNet 可以回到这里。点右上角「退出 CakeNet」结束互联。</p>
+</details>
+</main>
+<dialog id="web"><h2>共享一个内网站点</h2>
+ <label for="url">网站地址</label><input id="url" type="url" spellcheck="false" placeholder="https://wiki.example.test" autocomplete="off">
+ <small>只填协议、主机和端口。支持 HTTPS 443、8443、9443 和 HTTP 80、8000、8080、8888。</small>
+ <details><summary>手动指定内网 IPv4</summary><input id="ip" placeholder="使用管理员确认的地址" maxlength="15" autocomplete="off"></details>
+ <p>提交后仅在本侧查询此域名。再次确认前不会共享。</p>
+ <div class="line"><button data-act="cancel">取消</button><button class="solid" data-act="share">检查地址</button></div>
+ <small id="siteError" class="danger" role="alert"></small>
+</dialog>
+<dialog id="orcaDialog">
+ <h2>连接 Windows 上的 Orca</h2>
+ <p>两端都开启 Orca 互联后，在 Orca 里使用本机地址 127.0.0.1:17668 完成配对。</p>
+ <label class="check"><input id="allowOrca" type="checkbox">也允许 Windows 连接这台 Mac 的 Orca</label>
+ <small>开启双向访问后，对方可能操作本机项目和终端。Orca 自身的分享功能也可能在局域网开放端口。仅在信任两端的情况下开启。</small>
+ <div class="line"><button data-act="orcaCancel">取消</button><button class="solid" data-act="orcaConfirm">启用 Orca</button></div>
+</dialog>
+<div id="note" role="status" hidden></div>
+</body></html>

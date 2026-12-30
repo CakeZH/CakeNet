@@ -23,6 +23,23 @@ internal static class Apps
         if (!string.Equals(full,path,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("应用路径不规范。");
         return full;
     }
+    // Xray's full-path matcher uses an ordinal comparison. Windows may
+    // report C:\Windows\System32 even if an application opened WINDOWS\system32.
+    // Resolve only literal components of our fixed local runtime path.
+    internal static string InstalledPath(string path)
+    {
+        string file=ValidatePath(path);
+        string current=Path.GetPathRoot(file)!.ToUpperInvariant();
+        foreach(string part in file[3..].Split('\\'))
+        {
+            var dir=new DirectoryInfo(current);
+            var entries=dir.Exists?dir.GetFileSystemInfos(part):[];
+            if(entries.Length>1||entries.Length==1&&!entries[0].Name.Equals(part,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("未能确认内置互联程序路径。");
+            current=Path.Combine(current,entries.Length==1?entries[0].Name:part);
+        }
+        return current;
+    }
     internal static string TypeOf(string path)
     {
         return Path.GetFileName(path).ToLowerInvariant() switch

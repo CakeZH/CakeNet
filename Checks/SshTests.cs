@@ -26,26 +26,33 @@ internal static partial class Checks
                 routes.Where(r=>r.Index!=protectedAdapter.Index).ToArray());
             Assert(without==selected,"live protected adapter and the same table without its routes produce an identical SSH path");
         }
+        var resolvers=SshLanDns.Current();
+        Assert(resolvers.Length<=2&&resolvers.All(p=>p.Index==selected.Index&&p.Nic==selected.Nic&&p.Source==selected.Source&&
+            SshRoute.IsHost(p.Target)&&adapters.Single(a=>a.Id==p.Nic).Dns.Contains(p.Target)),
+            "eligible private DNS servers belong to the same verified uplink without sending a query");
+        Console.WriteLine($"Protected SSH resolver candidates: {resolvers.Length}");
         Console.WriteLine(protectedAdapter==null?"Mode: no active TUN":"Mode: active CakeNetTun");
     }
     static async Task SshChecks()
     {
         SshGuardCases();
+        await MacAccessChecks();
         await SshProfileChecks();
+        await SshDnsChecks();
         const long eightHours=8*60*60*1000;
         Assert(SshBroker.Remaining(0,0)==480&&SshBroker.Remaining(eightHours-1,0)==1&&
             SshBroker.Remaining(1000,eightHours)==0&&SshBroker.Remaining(eightHours,-86400000)==0,
             "neither long sleep nor a wall-clock rollback can extend the eight-hour SSH grant");
-        using var component=new EmbeddedTailscale();
+        using var component=new NativeLink();
         Assert(!component.SharingSsh&&component.Ssh==null,"no SSH consent on startup");
         await component.StopSsh();
         Assert(!component.IsOpen&&!component.SharingSsh,"revocation never starts a client");
-        string command=SshCommand.Build("100.78.2.14","172.16.16.28","lab_4");
-        Assert(command=="ssh -a -x -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o StrictHostKeyChecking=ask -o HostKeyAlias=172.16.16.28 -p 2222 lab_4@100.78.2.14"&&
-            SshCommand.Build("100.100.1.2","192.168.10.2","").EndsWith("2222 100.100.1.2")&&
+        string command=SshCommand.Build(PairSelf,"172.16.16.28","lab_4");
+        Assert(command=="ssh -a -x -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o StrictHostKeyChecking=ask -o HostKeyAlias=172.16.16.28 -p 2222 lab_4@127.0.0.1"&&
+            SshCommand.Build(PairSelf,"192.168.10.2","").EndsWith("2222 127.0.0.1")&&
             SshCommand.Mask("10.99.2.7")=="10.•••.•••.7","SSH copy is plain text with separate server identity, no agent or arbitrary command");
-        var alias=SshCommand.Build("100.99.11.20","192.168.12.34","work-fixture",true);
-        Assert(alias.EndsWith(" -p 2222 -o HostName=100.99.11.20 work-fixture")&&alias.Contains("ProxyCommand=none")&&
+        var alias=SshCommand.Build(PairSelf,"192.168.12.34","work-fixture",true);
+        Assert(alias.EndsWith(" -p 2222 -o HostName=127.0.0.1 work-fixture")&&alias.Contains("ProxyCommand=none")&&
             alias.Contains("ClearAllForwardings=yes")&&!alias.Contains("IdentityFile"),"alias overrides transport only and leaves keys on the Mac");
         var clipboard=SshCommand.ForClipboard(alias);
         Assert(clipboard.GetText()==alias&&clipboard.GetDataPresent("ExcludeClipboardContentFromMonitorProcessing",false),
@@ -66,6 +73,20 @@ internal static partial class Checks
         var lab=home with{Network="192.168.1.0/24",Local=true,Gateway="0.0.0.0"};
         var route=tun.Id;
         var proxy=home with{Nic=route,Index=99,Metric=0,InterfaceMetric=0,Gateway="0.0.0.0"};
+        var competing=proxy with{Index=vpn.Index,Nic=vpn.Id};
+        var xray=vpn with{Name="xray_tun"};
+        Assert(SshRoute.UplinkIssue([wifi,tun,xray],[home,lab,proxy],true)=="",
+            "an idle extra adapter or the protected CakeNet default does not flag a conflict");
+        Assert(SshRoute.UplinkIssue([wifi,xray],[home,lab,competing],true)=="xray"&&
+            SshRoute.UplinkIssue([wifi,xray],[home,lab,competing],false)=="vpn"&&
+            SshRoute.UplinkIssue([wifi,vpn],[home,lab,competing],true)=="vpn",
+            "only suggest v2rayN for its active matching tunnel and running client");
+        Assert(SshRoute.UplinkIssue([wifi,xray with{Online=false}],[home,competing],true)==""&&
+            SshRoute.UplinkIssue([wifi,xray],[home,competing with{Network="10.0.0.0/8"}],true)==""&&
+            SshRoute.UplinkIssue([wifi,xray],[home,competing with{Index=80}],true)=="",
+            "offline, stale and partial routes cannot disable an unrelated SSH choice");
+        Assert(SshRoute.UplinkIssue([wifi,vpn with{Kind="wired"}],[home,competing],false)=="multiple",
+            "identify multiple physical default routes separately from a VPN");
         const string target="192.168.1.10";
         var selected=SshRoute.Select(target,[wifi],[home,lab]);
         Assert(selected.Index==80&&selected.Source=="192.168.1.70"&&selected.Prefix=="192.168.1.0/24"&&
@@ -90,24 +111,12 @@ internal static partial class Checks
         NoRoute(target,[wifi,tun],[home,lab,proxy,proxy with{Network=target+"/32"}]);
         NoRoute(target,[wifi],[lab]);
         NoRoute(target,[wifi],[home,lab,lab]);
-        Assert(ProtectedMesh.CanOperate("ssh-start",false,true,true,true,false)&&!ProtectedMesh.CanOperate("ssh-start",false,true,false,true,false)&&
-            ProtectedMesh.CanOperate("ssh-stop",true,true,false,true,false),"protected profile gates starts without gating emergency revocation");
-        MeshSnapshot State(string peer="mac",string os="macOS",long owner=9,bool online=true,bool builtin=true,int count=1)
-        {
-            var json=JsonSerializer.SerializeToUtf8Bytes(new{
-                BackendState="Running",Self=new{ID="local",UserID=9,OS="Windows",TailscaleIPs=new[]{"100.70.10.1"},Online=true},
-                Peer=new{remote=new{ID="mac",HostName="Mac",UserID=owner,OS=os,TailscaleIPs=new[]{"100.70.10.2"},Online=online,InNetworkMap=true}},
-                ssh=new{active=true,self="local",peer,address="100.70.10.2",connections=count,issue="untrusted message",target="192.168.1.10",user="private_login"}
-            });
-            return MeshSnapshot.Parse(json,builtin);
-        }
-        Assert(State().Ssh is {Active:true,Count:1,Issue:""}&&State(builtin:false).Ssh==null&&
-            State(os:"linux").Ssh?.Active==false&&State(owner:55).Ssh?.Active==false&&State(online:false).Ssh?.Active==false&&
-            State(peer:"other").Ssh?.Active==false&&State(count:31).Ssh?.Active==false,"SSH state requires built-in live matching Mac, owner and sane connection counts");
-        var item=await new MeshManager(new TestOrcaClient(State()),(_,_)=>true).Load();
+        var item=await new MeshManager(new DirectFixture(PairStatus(ssh:true))).Load();
+        var waiting=await new MeshManager(new DirectFixture(PairStatus(ssh:true,online:false))).Load();
+        Assert(waiting.Ssh is {Issue:"reconnecting",Count:0}&&!waiting.Items.Single().SshTarget,
+            "only preserve the SSH lifetime and disable command copy during recovery");
         var page=JsonSerializer.Serialize(item,Data.Json);
-        Assert(item.Items.Single().SshTarget&&!page.Contains("192.168.1.10")&&!page.Contains("private_login")&&!page.Contains("untrusted message")&&!page.Contains("deviceId"),
-            "UI excludes untrusted server, login, credentials and stable device ID");
+        Assert(item.Items.Single().SshTarget&&!page.Contains(PairPeer)&&!page.Contains("deviceId"),"UI excludes stable IDs");
         await SocketControlChecks();
         await LocalPipeChecks();
         await SshInterfaceCheck();
@@ -127,9 +136,9 @@ internal static partial class Checks
         SshGrant? approved=null;
         receiver.Enable(g=>{if(g!=null&&g.Index!=18)return false;updates++;approved=g;return true;});
         var loop=receiver.Listen();
-        async Task<bool> Change(SshGrant? request,bool renew=false)
+        async Task<bool> Change(SshGrant? request,bool renew=false,bool dns=false)
         {
-            var data=renew?BitConverter.GetBytes(Tunnel.RenewSockets):Tunnel.SocketMessage(request);
+            var data=renew?BitConverter.GetBytes(Tunnel.RenewSockets):dns?Tunnel.LookupMessage(request):Tunnel.SocketMessage(request);
             await client.WriteAsync(data.AsMemory(0,1),ct);
             await client.WriteAsync(data.AsMemory(1),ct);
             var result=new byte[1];
@@ -148,8 +157,21 @@ internal static partial class Checks
         Assert(await Change(grant),"a fresh request can still establish a new lease");
         Assert(!await Change(grant with{Index=44})&&approved==null,"rejected replacement revokes the previous permit");
         Assert(await Change(grant)&&await Change(null)&&approved==null,"remove all permits without stopping the TUN");
-        Assert(await Change(grant),"another request before protection is held");
+        var lookup=grant with{Lookup=true,Ports=[50011]};
+        Invalid(()=>Tunnel.SocketMessage(lookup),"SSH control cannot request DNS");
+        Invalid(()=>Tunnel.LookupMessage(grant),"DNS control cannot request SSH");
+        Assert(!await Change(lookup,dns:true),"strict profile refuses unregistered lookup requests");
+        SshGrant? query=null;
+        receiver.EnableLookup(g=>{query=g;return true;});
+        Assert(await Change(lookup,dns:true)&&query is {Lookup:true}&&!await Change(null,true)&&
+            !await Change(lookup,dns:true),"an active lookup cannot renew or replace itself");
+        Assert(await Change(grant)&&approved is {Lookup:false}&&query!=null,"SSH can start independently of a lookup");
+        now+=Tunnel.LookupMs;
+        Assert(receiver.Intact()&&query==null&&approved!=null,"a stalled DNS request loses its tuple while SSH remains active");
+        Assert(await Change(lookup,dns:true)&&await Change(null,dns:true)&&query==null&&approved!=null,"explicit DNS revocation preserves the SSH guard");
+        Assert(await Change(lookup,dns:true)&&await Change(null)&&query!=null&&approved==null,"SSH revocation preserves the independent DNS lease");
         receiver.Disable();
+        Assert(query==null&&!await Change(lookup,dns:true),"held protection revokes and refuses resolver tuples");
         Assert(!await Change(grant)&&!await Change(null,true)&&approved==null,"late messages cannot restore permits on held protection");
         receiver.Enable(g=>g!=null);
         Assert(await Change(grant),"simulated failed revoke starts with a valid short-lived permit");

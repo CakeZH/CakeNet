@@ -2,23 +2,13 @@ using System.Buffers.Binary;
 using System.Text.Json.Nodes;
 namespace FlowRoute;
 
-// A tsnet node has no Windows routes. This snapshot is ONLY for a second,
-// explicitly connected Windows Tailscale client. The UI cannot supply it.
-internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
+// Detect an existing third-party adapter only as a route conflict.
+// The direct pair never invokes another VPN or reuses its routes.
+internal static class ProtectedMesh
 {
     // Tailscale tsconst.WintunInterfaceGUID. Adapter names alone are not proof.
     internal const string WindowsId="nic:{37217669-42da-4657-a55b-0d995d328250}";
     internal const uint Start=0x64400000, End=0x647fffff;
-    internal static bool CanOperate(string action,bool opening,bool active,bool ready,bool embedded,bool installed)
-    {
-        if(action is "clear" or "ssh-stop")return true;
-        if(opening)return false;
-        if(!active)return true;
-        if(!ready)return embedded&&action is "read" or "pause" or "orca-stop" or "reject";
-        if(action=="source")return installed;
-        if(action=="client"||action=="install")return false;
-        return embedded||installed&&action!="connect";
-    }
     internal static uint Number(string s)=>BinaryPrimitives.ReadUInt32BigEndian(IPAddress.Parse(s).GetAddressBytes());
     internal static string Dotted(uint x)=>$"{x>>24}.{x>>16&255}.{x>>8&255}.{x&255}";
     private static bool Official(Adapter n)=>string.Equals(n.Id,WindowsId,StringComparison.OrdinalIgnoreCase);
@@ -54,57 +44,16 @@ internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
         var nic=links[0];
         if(links.Length!=1||!Official(nic)||nic.Addresses.Any(a=>!ExpectedAddress(a))||
             nic.Addresses.Any(MeshSnapshot.IsAddress)&&!Identified(nic))
-            return "无法核实 Tailscale 专用网卡。请检查其他 VPN，或断开已安装版后使用内置版。";
+            return "无法核实 Tailscale 专用网卡。请检查其他 VPN，或断开该客户端后重试。";
         if(routes.Any(r=>(r.Nic==nic.Id||r.Index==nic.Index)&&!PrivateRoute(r.Network)))
-            return "已安装的 Tailscale 正在接管其他网络。请关闭出口节点和子网路由后重试，内置互联可以保留。";
+            return "已安装的 Tailscale 正在接管其他网络。请关闭出口节点和子网路由后重试。";
         if(nic.Dns.Any(s=>!ExpectedDns(s)))
-            return "已安装的 Tailscale 使用了其他 DNS。请先停用该客户端的 DNS 设置，或改用内置版。";
+            return "已安装的 Tailscale 使用了其他 DNS。请先停用该客户端的 DNS 设置。";
         return null;
     }
-    internal static ProtectedMesh FromSnapshot(Adapter n,MeshSnapshot s,Func<string,bool> routed)
-    {
-        if(!Identified(n)||!s.Connected||s.UsesExit||s.Self==null||!MeshSnapshot.OwnsAddress(n,s.Self.Address))
-            throw new InvalidOperationException("请确认已安装的 Tailscale 已登录且未选择出口节点，或断开已安装版后使用内置版。");
-        var ips=s.Peers.Select(p=>p.Address).Where(MeshSnapshot.IsAddress).Where(routed)
-            .Distinct(StringComparer.Ordinal).OrderBy(Number).ToArray();
-        return new(n.Index,s.Self.Address,ips);
-    }
-    internal static async Task<ProtectedMesh?> Capture(NetworkView network)
-    {
-        var nic=network.Adapters.SingleOrDefault(Identified);
-        if(nic==null)return null;
-        // Signature-checked CLI, invoked only as the desktop user. The administrator
-        // process independently validates the adapter and route constraints below.
-        var state=await new LocalTailscale().Read();
-        return FromSnapshot(nic,state,ip=>Routes.BestIndex(IPAddress.Parse(ip))==nic.Index);
-    }
-    internal bool Allows(string local,string peer)=>local==Local&&Peers.Contains(peer,StringComparer.Ordinal);
-    internal bool Matches(Adapter n)=>Index==n.Index&&Identified(n)&&n.Addresses.Contains(Local);
-    internal void Validate(NetworkView view)
-    {
-        if(Index<=0||!MeshSnapshot.IsAddress(Local)||!view.Adapters.Any(Matches)||
-           Peers==null||Peers.Length>4096||Peers.Any(ip=>!MeshSnapshot.IsAddress(ip)||ip==Local)||
-           Peers.Distinct().Count()!=Peers.Length||Conflict(view.Adapters,view.Routes)!=null)
-            throw new InvalidDataException("Tailscale 设备或网卡已变化，请刷新后重新开启代理。");
-    }
-    internal static bool Intact(ProtectedMesh? profile,Adapter[] nics,RouteInfo[] routes)
-    {
-        if(Conflict(nics,routes)!=null)return false;
-        var nic=nics.SingleOrDefault(Identified);
-        // With no snapshot, the normal 'all' guard remains installed, including
-        // for any newly arriving Tailscale interface. Never expand a running lease.
-        if(profile==null)return true;
-        if(nic!=null)return profile.Matches(nic);
-        // Do not silently reuse the old index or address for a different adapter.
-        return !nics.Any(n=>n.Online&&!Official(n)&&(n.Index==profile.Index||n.Addresses.Contains(profile.Local)));
-    }
-    // Everything except the verified IPv4 peer set. Adjacent aligned blocks
-    // are emitted as a single CIDR, never as application-wide permit rules.
-    internal IEnumerable<(uint Network,int Bits)> OutsidePeers()
-    {
-        foreach(var range in Complement(Peers.Select(p=>((ulong)Number(p),1UL))))yield return range;
-    }
-    private static IEnumerable<(uint Network,int Bits)> Complement(IEnumerable<(ulong First,ulong Size)> omitted)
+    internal static bool Intact(Adapter[] nics,RouteInfo[] routes)=>
+        Conflict(nics,routes)==null&&!nics.Any(Identified);
+    internal static IEnumerable<(uint Network,int Bits)> Complement(IEnumerable<(ulong First,ulong Size)> omitted)
     {
         ulong start=0;
         foreach(var (end,count) in omitted.OrderBy(r=>r.First).Append((1UL<<32,0UL)))
@@ -120,19 +69,29 @@ internal sealed record ProtectedMesh(int Index,string Local,string[] Peers)
             start=end+count;
         }
     }
-    internal static JsonArray LeakProtection(ProtectedMesh? plan)
+    internal static JsonArray LeakProtection(Adapter? uplink=null,bool direct=false)
     {
-        // Xray owns a separate WFP sublayer. Keep its static denies for the
-        // whole address space except verified peers and private TCP/22.
-        // The supervisor independently blocks that last tuple at ALE even
-        // with no SSH session, before Xray starts and until it exits.
-        var filters=new JsonArray("dns","[::/0]:all");
-        var omitted=(plan?.Peers??[]).Select(p=>((ulong)Number(p),1UL)).ToList();
+        // The strict profile and selective without device opt-in never
+        // delegate a single LAN socket to the desktop.
+        if(!direct)return new JsonArray("dns","[::/0]:all","0.0.0.0/0:all");
+        // Keep all of Xray's "dns" protections. When the physical interface has
+        // private resolvers, scope the TCP/53 part to their exact complement.
+        // Our own WFP session denies private TCP even to those addresses from
+        // before core startup until after its exit, except for a bound socket
+        // granted following an explicit prompt in the desktop.
+        var servers=uplink==null?[]:SshLanDns.Addresses(uplink);
+        var filters=servers.Length==0?new JsonArray("dns","[::/0]:all"):
+            new JsonArray("windnsclient","udp/53","853","[::/0]:all");
+        if(servers.Length>0)
+            foreach(var (ip,length) in Complement(servers.Select(d=>((ulong)Number(d),1UL))))
+                filters.Add($"{Dotted(ip)}/{length}:tcp/53");
+        var omitted=new List<(ulong First,ulong Size)>();
         foreach(var block in SshRoute.PrivateBlocks)
         {
             omitted.Add((Number(block.Address.ToString()),1UL<<(32-block.Length)));
-            foreach(string selector in new[]{"udp","icmp","tcp/1-21","tcp/23-65535"})
-                filters.Add($"{block.Text}:{selector}");
+            bool hasResolver=servers.Any(s=>block.Contains(IPAddress.Parse(s)));
+            filters.Add($"{block.Text}:udp");filters.Add($"{block.Text}:icmp");
+            foreach(string value in DirectSocket.TcpExclusions(hasResolver))filters.Add($"{block.Text}:{value}");
         }
         foreach(var (network,bits) in Complement(omitted))filters.Add($"{Dotted(network)}/{bits}:all");
         return filters;

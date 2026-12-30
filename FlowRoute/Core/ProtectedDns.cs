@@ -6,6 +6,7 @@ namespace FlowRoute;
 
 internal static class ProtectedDns
 {
+    internal const string ProbeHost="example.com", WarmHost="example.net";
     internal static bool Allowed(string value)
     {
         if(!Targets.TryIp(value,out var ip)||ip.AddressFamily!=AddressFamily.InterNetwork||ip.ToString()!=value)return false;
@@ -61,9 +62,12 @@ internal static class ProtectedDns
 
     // A non-identifying DNS query exercises the TUN, proxy and remote DoH path together.
     // UDP/53 to the physical network is already denied by the transport guard.
-    internal static byte[] Query()
+    internal static byte[] Query(bool warm=false)
     {
-        byte[] bytes=[0,0,1,0,0,1,0,0,0,0,0,0,7,101,120,97,109,112,108,101,3,99,111,109,0,0,1,0,1];
+        // Both fixed, non-user names have the same two-label wire format.
+        var labels=(warm?WarmHost:ProbeHost).Split('.');
+        byte[] bytes=[0,0,1,0,0,1,0,0,0,0,0,0,
+            ..labels.SelectMany(s=>new byte[]{(byte)s.Length}.Concat(Encoding.ASCII.GetBytes(s))),0,0,1,0,1];
         RandomNumberGenerator.Fill(bytes.AsSpan(0,2));return bytes;
     }
     internal static bool Answer(ReadOnlySpan<byte> q,ReadOnlySpan<byte> response)
@@ -81,23 +85,39 @@ internal static class ProtectedDns
             BinaryPrimitives.ReadUInt16BigEndian(response[(at+8)..])!=4)return false;
         return Allowed(new IPAddress(response.Slice(at+10,4)).ToString());
     }
+    // The two DNS clients have separate HTTPS pools. Bring up the ordinary
+    // one alongside the mandatory cold probe. It never decides readiness,
+    // delays startup for a second round trip, or runs on periodic checks.
+    internal static async Task<bool> InitialCheck(int tunIndex,bool warm,CancellationToken ct)
+    {
+        if(!warm)return await Check(tunIndex,ct);
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var priming=Exchange(tunIndex,true,stop.Token);
+        try{return await Check(tunIndex,ct);}
+        finally{stop.Cancel();await priming;}
+    }
+    private static async Task<bool> Exchange(int tunIndex,bool warm,CancellationToken ct)
+    {
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(4));
+        try
+        {
+            if(!TunnelPlan.IsDefault(tunIndex))return false;
+            using var client=new UdpClient(AddressFamily.InterNetwork);
+            client.Connect(IPAddress.Parse(TunnelPlan.Resolver),53);
+            byte[] request=Query(warm);
+            await client.SendAsync(request.AsMemory(),limit.Token);
+            var received=await client.ReceiveAsync(limit.Token);
+            return Answer(request,received.Buffer);
+        }
+        catch when(warm||!ct.IsCancellationRequested){return false;}
+    }
     internal static async Task<bool> Check(int tunIndex,CancellationToken ct)
     {
         for(int i=0;i<2;i++)
         {
-            using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(4));
-            try
-            {
-                if(!TunnelPlan.IsDefault(tunIndex))return false;
-                using var client=new UdpClient(AddressFamily.InterNetwork);
-                client.Connect(IPAddress.Parse(TunnelPlan.Resolver),53);
-                byte[] request=Query();
-                await client.SendAsync(request.AsMemory(),limit.Token);
-                var received=await client.ReceiveAsync(limit.Token);
-                if(Answer(request,received.Buffer))return true;
-            }
-            catch when(!ct.IsCancellationRequested){}
+            ct.ThrowIfCancellationRequested();
+            if(await Exchange(tunIndex,false,ct))return true;
         }
         return false;
     }

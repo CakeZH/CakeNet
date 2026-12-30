@@ -15,8 +15,8 @@ internal sealed partial class Tunnel : IDisposable
     private const byte Connected=1,ProbeFailed=2,ProtectionLost=3,Stopped=4,StartupFailed=5;
     private volatile byte state;
     internal event Action<bool>? Changed;
+    internal bool DeviceDirect {get;private set;}
     internal bool CleanupPending {get;private set;}
-    internal ProtectedMesh? Mesh {get;private set;}
     internal bool Alive=>state!=Stopped&&worker is {HasExited:false} && control is {IsConnected:true};
     internal bool Held=>state is ProbeFailed or ProtectionLost or StartupFailed;
     internal string Message=>state switch{
@@ -27,7 +27,7 @@ internal sealed partial class Tunnel : IDisposable
     };
     internal async Task Open(TunnelPlan plan)
     {
-        Mesh=plan.Mesh;
+        DeviceDirect=plan.Selective&&plan.LocalLink;
         string token=Data.Id();
         control=new NamedPipeServerStream("CakeNet-"+token,PipeDirection.InOut,1,PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
@@ -139,11 +139,11 @@ internal sealed partial class Tunnel : IDisposable
         }
         finally{cancel.Cancel();}
     }
-    private static Adapter? CurrentTunnel(ProtectedMesh? mesh,Adapter? physical)
+    private static Adapter? CurrentTunnel(Adapter? physical)
     {
         var adapters=Networks.Adapters();
         var routes=Routes.Read(adapters);
-        if(!ProtectedMesh.Intact(mesh,adapters,routes))return null;
+        if(!ProtectedMesh.Intact(adapters,routes))return null;
         if(physical!=null&&(!TunnelPlan.SameUplink(physical,adapters,routes)||!Routes.IsSimpleInterface(physical.Index,2)))return null;
         var tun=TunnelPlan.Installed(adapters,routes);
         return tun!=null&&TunnelPlan.IsDefault(tun.Index)?tun:null;
@@ -173,9 +173,6 @@ internal sealed partial class Tunnel : IDisposable
         var config=plan.Build(snapshot);
         TunnelPlan.CheckBase(snapshot);
         var physical=plan.Selective?TunnelPlan.Base(snapshot):null;
-        if(plan.Mesh is { } installed&&(!Routes.IsSimpleInterface(installed.Index,2)||
-            installed.Peers.Any(ip=>Routes.BestIndex(IPAddress.Parse(ip))!=installed.Index)))
-            throw new IOException("无法验证 Tailscale 专用路由。");
         var folder=CreatePrivateDirectory();
         try
         {
@@ -206,16 +203,16 @@ internal sealed partial class Tunnel : IDisposable
                     for(int i=0;i<90&&!proc.HasExited&&!stop.IsCompleted;i++)
                     {
                         await Task.Delay(150);
-                        tun=CurrentTunnel(plan.Mesh,physical);
+                        tun=CurrentTunnel(physical);
                         if(tun!=null)break;
                     }
                     if(stop.IsCompleted)return;
                     if(tun==null||proc.HasExited)throw new IOException();
                     failure=ProbeFailed;
-                    guard.Connect(tun.Index,IPAddress.Parse(plan.Endpoint),plan.First.Port,plan.Mesh);
+                    guard.Connect(tun.Index,IPAddress.Parse(plan.Endpoint),plan.First.Port);
                     if(!guard.Healthy())throw new IOException();
                     using var cancel=new CancellationTokenSource();
-                    var check=ProtectedDns.Check(tun.Index,cancel.Token);
+                    var check=ProtectedDns.InitialCheck(tun.Index,plan.WarmDns,cancel.Token);
                     await Task.WhenAny(check,coreExit,stop);
                     if(stop.IsCompleted||proc.HasExited)
                     {
@@ -223,34 +220,56 @@ internal sealed partial class Tunnel : IDisposable
                         if(stop.IsCompleted)return;
                         throw new IOException();
                     }
-                    if(!await check||CurrentTunnel(plan.Mesh,physical)?.Index!=tun.Index||!guard.Healthy())throw new IOException();
+                    if(!await check||CurrentTunnel(physical)?.Index!=tun.Index||!guard.Healthy())throw new IOException();
                     if(physical!=null)
                     {
                         // No local traffic is admitted until the same node and DNS
                         // readiness checks as the full profile have succeeded.
                         guard.Selective(tun.Index,plan,physical.Index,exe);
-                        if(proc.HasExited||!guard.Healthy()||CurrentTunnel(plan.Mesh,physical)?.Index!=tun.Index)
+                        if(proc.HasExited||!guard.Healthy()||CurrentTunnel(physical)?.Index!=tun.Index)
                             throw new IOException();
                     }
                     var original=TunnelPlan.Base(snapshot);
-                    requests.Enable(grant=>{
-                        if(grant!=null)
+                    if(plan.Selective&&plan.LocalLink)
+                    {
+                        requests.EnableDirect(sockets=>{
+                            if(!DirectSocket.ValidSet(sockets))return false;
+                            if(sockets.Length>0)
+                            {
+                                if(proc.HasExited||CurrentTunnel(physical)?.Index!=tun.Index)return false;
+                                foreach(var group in sockets.GroupBy(s=>s.Target))
+                                {
+                                    var path=SshRoute.Capture(group.Key);
+                                    if(path.Nic!=original.Id||group.Any(s=>!s.Matches(path))||
+                                       !snapshot.Routes.Any(r=>r.Nic==original.Id&&r.Network=="0.0.0.0/0"&&r.Gateway==path.DefaultGateway))
+                                        return false;
+                                }
+                            }
+                            guard.DirectSockets(tun.Index,original,sockets);
+                            return guard.Healthy();
+                        });
+                        bool UpdateSocket(SshGrant? grant,bool lookup)
                         {
-                            if(!grant.Valid||grant.Index!=original.Index||!original.Addresses.Contains(grant.Source))return false;
-                            var path=SshRoute.Capture(grant.Target);
-                            if(!grant.Matches(path)||path.Nic!=original.Id||proc.HasExited||
-                               !snapshot.Routes.Any(r=>r.Nic==original.Id&&r.Network=="0.0.0.0/0"&&r.Gateway==path.DefaultGateway)||
-                               CurrentTunnel(plan.Mesh,physical)?.Index!=tun.Index)return false;
+                            if(grant!=null)
+                            {
+                                if(!grant.Valid||grant.Index!=original.Index||!original.Addresses.Contains(grant.Source))return false;
+                                var path=grant.Lookup?SshLanDns.VerifiedPath(grant,snapshot):SshRoute.Capture(grant.Target);
+                                if(!grant.Matches(path)||path.Nic!=original.Id||proc.HasExited||
+                                   !snapshot.Routes.Any(r=>r.Nic==original.Id&&r.Network=="0.0.0.0/0"&&r.Gateway==path.DefaultGateway)||
+                                   CurrentTunnel(physical)?.Index!=tun.Index)return false;
+                            }
+                            guard.SessionSockets(tun.Index,original,grant,lookup);
+                            return guard.Healthy();
                         }
-                        guard.SessionSockets(tun.Index,plan,original,exe,grant);
-                        return guard.Healthy();
-                    });
+                        requests.Enable(g=>UpdateSocket(g,false));
+                        requests.EnableLookup(g=>UpdateSocket(g,true));
+                    }
                     try
                     {
                         await pipe.WriteAsync(new byte[]{Connected});
                         failure=ProtectionLost;
                         await MonitorSession(stop,coreExit,
-                            ()=>requests.Intact()&&CurrentTunnel(plan.Mesh,physical)?.Index==tun.Index&&guard.Healthy(),
+                            ()=>requests.Intact()&&CurrentTunnel(physical)?.Index==tun.Index&&guard.Healthy(),
                             token=>ProtectedDns.Check(tun.Index,token));
                     }
                     finally{requests.Disable();}

@@ -15,9 +15,9 @@ internal sealed partial class Desktop
 
     private async Task<object?> ProfileAction(string action,JsonElement args,string key,Action check)
     {
-        // Local settings are available even before signing in to tsnet.
+        // Local settings are available even before pairing.
         // A DNS result never starts the bridge or grants access to a Mac.
-        if(!BuiltIn||!Devices.Matches(key)||app.Link.SharingSsh)throw new InvalidOperationException("请先停止内网 SSH 并刷新本页。");
+        if(!Devices.Matches(key)||app.Link.SharingSsh)throw new InvalidOperationException("请先停止内网 SSH 并刷新本页。");
         string Field(string name)=>args.TryGetProperty(name,out var field)&&field.ValueKind==JsonValueKind.String?field.GetString()??"":"";
         string id=Field("profile");
         bool Confirm(string title,string text)=>MessageBox.Show(this,text,"CakeNet  ·  "+title,MessageBoxButton.OKCancel,
@@ -25,7 +25,7 @@ internal sealed partial class Desktop
         void Verify()
         {
             check();
-            if(!BuiltIn||!Devices.Matches(key)||app.Link.SharingSsh)throw new InvalidOperationException("设备状态已变化，请刷新。");
+            if(!Devices.Matches(key)||app.Link.SharingSsh)throw new InvalidOperationException("设备状态已变化，请刷新。");
         }
         if(action=="ssh-save")
         {
@@ -55,24 +55,66 @@ internal sealed partial class Desktop
             }
             if(SshRoute.IsHost(profile.Host))throw new InvalidOperationException("这条命令已经使用内网 IPv4。");
             string address;
-            if(action=="ssh-lookup")
+            string origin="";
+            Action? verifyBeforePin=null;
+            if(action=="ssh-lookup"&&app.Active)
             {
-                bool cached=app.Active;
-                string mode=cached?"代理已开启，只检查 Windows 本机 DNS 缓存，不发送 DNS 请求。":
-                    "将通过当前 Windows 网络的 DNS 查询此域名。请确认已连接服务器所在的可信内网。";
-                if(!Confirm("获取内网地址",profile.Host+"\n\n"+mode+"\n不会发送用户名、登录服务器或开启 SSH。"))return null;
+                var session=app.LookupSession();
+                void VerifySession()
+                {
+                    Verify();
+                    if(session!=app.LookupSession()||SshProfiles.Get(id)!=profile)
+                        throw new InvalidOperationException("代理或 SSH 命令已变化，请刷新后重试。");
+                }
+                SshRoute[]? paths=null;
+                // A first-time lookup may be answered locally. A deliberate
+                // recheck of a saved address should get a fresh answer instead.
+                address="";
+                if(profile.Address=="")
+                {
+                    try{address=await SshLookup.Resolve(profile,true);}
+                    catch(InvalidDataException){ }
+                    VerifySession();
+                }
+                if(address=="")
+                {
+                    paths=SshLanDns.Current();
+                    if(paths.Length==0)throw new InvalidOperationException("当前 Wi-Fi 或网线没有可用的内网 DNS。请确认已接入可信内网，或使用管理员确认的地址。");
+                    string servers=string.Join("、",paths.Select(p=>p.Target));
+                    if(!Confirm("仅查询这台服务器",profile.Host+"\n\n内网 DNS   "+servers+
+                        "\n\n代理保持开启。仅本次向上述内网 DNS 明文查询这个域名，网络管理员可能看到它。不会发送账号、登录服务器或开启 SSH。\n\n请确认已接入可信内网。"))return null;
+                    VerifySession();
+                    address=await SshLanDns.Resolve(profile,session,paths);
+                    origin="来自本次内网 DNS 查询。\n";
+                }
+                else origin="来自本机缓存，未发送 DNS 请求。\n";
+                VerifySession();
+                var server=SshRoute.Capture(address);
+                verifyBeforePin=()=>
+                {
+                    VerifySession();
+                    if(!server.Current()||paths!=null&&!paths.SequenceEqual(SshLanDns.Current()))
+                        throw new InvalidOperationException("内网路径已变化，未保存地址。请重新获取。");
+                };
+            }
+            else if(action=="ssh-lookup")
+            {
+                if(!Confirm("获取内网地址",profile.Host+"\n\n将通过当前 Windows 网络的 DNS 查询此域名。请确认已连接服务器所在的可信内网。"+
+                    "\n不会发送用户名、登录服务器或开启 SSH。"))return null;
                 Verify();
-                if(cached!=app.Active)throw new InvalidOperationException("代理状态已变化，请重试。");
-                address=await SshLookup.Resolve(profile,cached);
+                if(app.Active)throw new InvalidOperationException("代理状态已变化，请重试。");
+                address=await SshLookup.Resolve(profile,false);
+                if(app.Active)throw new InvalidOperationException("代理状态已变化，请重试。");
             }
             else if(action=="ssh-pin")address=SshRoute.Check(Field("address").Trim());
             else throw new InvalidOperationException("此操作不可用。");
             Verify();
             var next=profile.Pin(address);
-            if(!Confirm("核对内网地址",profile.Host+"  →  "+next.Address+":22\n\n"+
+            if(!Confirm("核对内网地址",profile.Host+"  →  "+next.Address+":22\n\n"+origin+
                 (profile.Address!=""&&profile.Address!=next.Address?"地址已变化，请先向管理员核实。\n":"")+
                 "请核实这是获准使用的服务器。保存后只使用该地址，连接前仍需确认 Mac 和网络路径。"))return null;
             Verify();
+            verifyBeforePin?.Invoke();
             SshProfiles.Save(next,id);
         }
         return await Links();

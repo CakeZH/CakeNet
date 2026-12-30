@@ -29,7 +29,7 @@ internal sealed class SplitPolicy
     private static string XrayPattern(string value)=>value.StartsWith("*.",StringComparison.Ordinal)
         ?@"regexp:^.+\."+Regex.Escape(value[2..])+"$":value;
 
-    internal SplitPolicy(IEnumerable<Rule> validated,string[] groups)
+    internal SplitPolicy(IEnumerable<Rule> validated,string[] groups,bool localLink=false)
     {
         SplitCatalog.Check(groups);
         var enabled=validated.Where(r=>r.Enabled).ToArray();
@@ -42,6 +42,9 @@ internal sealed class SplitPolicy
         // Blocking is absolute. A deliberate app override applies even to
         // matching sites. Otherwise editor traffic wins over per-site choices.
         foreach(var r in enabled.Where(r=>r.Exit=="block"))Manual(r);
+        // Only this version's embedded network process may prefer local
+        // transport. A same-named file elsewhere keeps the proxy rule.
+        if(localLink)Add("process",[Apps.InstalledPath(LinkProcess.RuntimePath).Replace('\\','/')],"direct","内置互联 · 优先直连");
         Add("process",SplitCatalog.Variants(SplitCatalog.CorePrograms),"v2ray","CakeNet 与设备互联");
         foreach(var r in enabled.Where(r=>r.Exit!="block"&&r.Kind=="app"))Manual(r);
         foreach(var p in packs)Add("process",SplitCatalog.Variants(p.Programs),"v2ray",p.Title);
@@ -58,7 +61,12 @@ internal sealed class SplitPolicy
         if(query.Length>2048||application.Length>512||application.Any(char.IsControl))throw new InvalidDataException("目标无效。");
         if(application.Length!=0)
         {
-            if(application.Contains('\\')||application.Contains('/'))application=Apps.ValidatePath(application.Replace('/','\\'));
+            if(application.Contains('\\')||application.Contains('/'))
+            {
+                application=Apps.ValidatePath(application.Replace('/','\\'));
+                if(scene.Split!.LocalLink&&application.Equals(LinkProcess.RuntimePath,StringComparison.OrdinalIgnoreCase))
+                    application=Apps.InstalledPath(LinkProcess.RuntimePath);
+            }
             else if(!Regex.IsMatch(application,@"\A[^:/\\*?""<>|]+\.[eE][xX][eE]\z"))throw new InvalidDataException("请输入应用的 .exe 文件名。");
             else
             {
@@ -78,10 +86,10 @@ internal sealed class SplitPolicy
             address=ip;
             if(IPAddress.IsLoopback(ip))return new("system","本机回环，不经过代理网卡",target);
             if(ip.AddressFamily==AddressFamily.InterNetworkV6)return new("block","IPv6 外联保护",target);
-            if(MeshBlock.Contains(ip))return new("mesh","专用设备地址，禁止发往公网代理",target);
+            if(MeshBlock.Contains(ip))return new("block","保留地址，禁止外联",target);
             if(PoolBlock.Contains(ip))return new("block","网站识别保留地址，请输入原域名",target);
         }
-        var policy=new SplitPolicy(scene.Split!.Rules,scene.Split.Groups);
+        var policy=new SplitPolicy(scene.Split!.Rules,scene.Split.Groups,scene.Split.LocalLink);
         string process=Path.GetFileNameWithoutExtension(application);
         var path=application.Replace('\\','/');
         foreach(var c in policy.choices)
@@ -136,13 +144,23 @@ internal sealed class SplitPolicy
         rules.Add(new JsonObject{["inboundTag"]=new JsonArray("device"),["process"]=Values(DriveRoots),["outboundTag"]="local"});
         rules.Add(new JsonObject{["inboundTag"]=new JsonArray("device"),["network"]="tcp,udp",["outboundTag"]="proxy"});
 
+        // Keep valid answers in this Xray process only. The readiness probe
+        // must exercise a real trip through the node even with a warm cache.
+        // finalQuery prevents a failed probe from falling back to the cache.
+        var dns=root["dns"]!;
+        dns["disableCache"]=false;
+        dns["serveStale"]=false;
+        dns["servers"]!.AsArray().Add(new JsonObject{
+            ["address"]=TunnelPlan.DnsUrl,["domains"]=new JsonArray("full:"+ProtectedDns.ProbeHost),
+            ["disableCache"]=true,["skipFallback"]=true,["finalQuery"]=true
+        });
+
         // Hold a short-lived mapping for selected system DNS lookups so the
         // original host is available even for SSH, encrypted SNI and non-HTTP.
         var names=Values(choices.Where(c=>c.Exit=="v2ray"&&c.Field=="domain")
-            .SelectMany(c=>c.Values).Where(d=>!DomainMatch("example.com",d)).Select(XrayPattern));
+            .SelectMany(c=>c.Values).Where(d=>!DomainMatch(ProtectedDns.ProbeHost,d)).Select(XrayPattern));
         if(names.Count==0)return;
         root["fakedns"]=new JsonObject{["ipPool"]=Pool,["poolSize"]=32768};
-        var dns=root["dns"]!;
         dns["servers"]!.AsArray().Add(new JsonObject{["address"]="fakedns",["domains"]=names,
             ["queryStrategy"]="UseIPv4",["skipFallback"]=true});
         // Only the already configured, proxied DoH resolver may answer real-IP

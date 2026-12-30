@@ -38,7 +38,7 @@ internal static class Data
 internal sealed record Rule(string Id, string Kind, string Value, string Label, string Exit, bool Enabled = true);
 // Stored separately: switching scope never turns legacy browser-wide proxy
 // rules into split rules, or legacy "system" exits into direct exceptions.
-internal sealed record SplitProfile(bool Enabled,string[] Groups,List<Rule> Rules);
+internal sealed record SplitProfile(bool Enabled,string[] Groups,List<Rule> Rules,bool LocalLink=false);
 internal sealed record Scene(string Id,string Name,string Fallback,List<Rule> Rules,string Client="",SplitProfile? Split=null)
 {
     [System.Text.Json.Serialization.JsonIgnore]

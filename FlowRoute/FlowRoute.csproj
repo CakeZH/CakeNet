@@ -10,7 +10,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>CakeNet</AssemblyName>
     <RootNamespace>FlowRoute</RootNamespace>
-    <Version>0.11.0-preview.2</Version>
+    <Version>0.12.0-preview.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
@@ -27,9 +27,10 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
     <EmbeddedResource Include="Core/SiteLists.txt" LogicalName="FlowRoute.SiteLists" />
     <EmbeddedResource Include="UI/*.html;UI/*.js;UI/*.css;UI/*.ico" />
-    <EmbeddedResource Include="../work/dependencies/CakeNet.Link.exe" LogicalName="FlowRoute.Link.bin" />
+    <EmbeddedResource Include="../work/dependencies/CakeNet.Direct.exe" LogicalName="FlowRoute.Link.bin" />
     <EmbeddedResource Include="../work/dependencies/xray/xray.exe" LogicalName="FlowRoute.Xray.bin" />
     <EmbeddedResource Include="../work/dependencies/xray/wintun.dll" LogicalName="FlowRoute.Wintun.bin" />
+    <Compile Include="../Checks/SiteWindowFixture.cs" Link="Tests/SiteWindowFixture.cs" Condition="'$(Configuration)' == 'Debug'" />
     <EmbeddedResource Include="../Checks/UI.js" LogicalName="FlowRoute.UITests" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
 </Project>

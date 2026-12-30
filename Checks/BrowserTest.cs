@@ -25,7 +25,7 @@ internal static partial class Checks
         var root=JsonNode.Parse(plan.Build(FixtureNetwork()))!;
         root["outbounds"]![1]!["settings"]!["address"]="127.0.0.1";
         root["outbounds"]!.AsArray().Last()!["settings"]=new JsonObject{["redirect"]=local.LocalEndpoint.ToString()};
-        root["dns"]!["servers"]![0]="https://127.0.0.2/dns-query";
+        LocalTestResolvers(root);
         root["inbounds"]=new JsonArray(new JsonObject{["tag"]="device",["listen"]="127.0.0.1",["port"]=port,
             ["protocol"]="http",["settings"]=new JsonObject()});
         using var timeout=new CancellationTokenSource(22000);

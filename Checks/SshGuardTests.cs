@@ -8,11 +8,12 @@ internal static partial class Checks
 {
     // Verify the full 2^32 address partition instead of sampling a handful of
     // public IPs. Every non-delegated IPv4 range must retain an Xray :all deny.
-    static bool LeakCoverage(JsonNode? settings,params string[] peers)
+    static bool LeakCoverage(JsonNode? settings, bool delegated=false)
     {
         if(settings is not JsonArray array)return false;
         var values=array.Select(x=>x!.ToString()).ToList();
         if(!values.Remove("dns")||!values.Remove("[::/0]:all"))return false;
+        if(!delegated)return values is ["0.0.0.0/0:all"];
         List<(ulong Start,ulong End)> ranges=[];
         void Add(string network)
         {
@@ -26,7 +27,6 @@ internal static partial class Checks
                 if(!values.Remove(raw+":"+suffix))return false;
             Add(raw);
         }
-        foreach(string peer in peers)Add(peer+"/32");
         foreach(string raw in values)
         {
             if(!raw.EndsWith(":all",StringComparison.Ordinal))return false;
@@ -49,7 +49,26 @@ internal static partial class Checks
             grant with{Source=grant.Target},grant with{Target="198.51.100.200"},grant with{Index=0},grant with{Ports=[]},
             grant with{Ports=[443]},grant with{Ports=[54001,54001]},grant with{Ports=[65536]},grant with{Ports=[1111,2222,3333,4444,5555,6666,7777]}})
             Invalid(()=>Tunnel.SocketMessage(bad),"reject invalid or excessively broad SSH grant");
-        Assert(LeakCoverage(ProtectedMesh.LeakProtection(null)),"full IPv4 coverage outside the three private SSH ranges");
+        // Simulate the supervisor's per-connection delta without installing any
+        // WFP rules on the machine running the tests.
+        var first=G.SocketChanges([],grant);
+        var keep=G.SocketChanges(first.Add,grant with{Ports=[54002,54001]});
+        Assert(first.Remove.Length==0&&first.Add.Length==2&&keep.Remove.Length+keep.Add.Length==0,
+            "a repeated grant, including a reordering, does not touch any active filters");
+        var delta=G.SocketChanges(first.Add,grant with{Ports=[54002,54321]});
+        Assert(delta.Remove is [{Port:54001}]&&delta.Add is [{Port:54321}]&&
+               delta.Add[0].Single().Matches(new(grant.Target,"lan",grant.Index,grant.Source,"192.168.20.1","10.42.0.0/16","192.168.20.1")),
+            "preserve a concurrent SSH connection as another opens and closes");
+        foreach(var changed in new[]{grant with{Target="10.42.90.8"},grant with{Source="192.168.20.14"},grant with{Index=81}})
+        {
+            var replaced=G.SocketChanges(first.Add,changed);
+            Assert(replaced.Remove.Length==2&&replaced.Add.Length==2,"a socket binding is pinned to both IPs and the interface");
+        }
+        var lookup=G.SocketChanges(first.Add,grant with{Lookup=true,Ports=[54001]});
+        Assert(lookup.Remove.Length==2&&lookup.Add is [{Lookup:true}]&&G.SocketChanges(first.Add,null).Remove.Length==2,
+            "never reuse an SSH permit for DNS and revoke all on stop");
+        Invalid(()=>G.SocketChanges(first.Add,grant with{Ports=[54001,54001]}),"validate full request before computing an incremental diff");
+        Assert(LeakCoverage(ProtectedMesh.LeakProtection(null)),"no private carve-out with device sharing disabled");
         Assert(G.PrivateDenies(55).Count()==6&&G.PrivateDenies(0).Count()==6,"explicit default deny at connect and receive layers");
         G.WithImageId(Environment.ProcessPath!,id=>{
             Invalid(()=>G.SshSocketRules(grant,80,80,id).ToArray(),"no LAN permit on the TUN itself");
@@ -93,6 +112,25 @@ internal static partial class Checks
                 Match(r,otherApp:true)||Match(r,port:54003)||Match(r,proto:17)||Match(r,nic:55)||Match(r,nic:81)||
                 Match(r,source:"192.168.20.14")||Match(r,dest:"10.42.90.8")||Match(r,remotePort:2222)||Match(r,remotePort:53)),
                 "one application, exact reserved ports, target, physical NIC and source only");
+            var lookup=grant with{Lookup=true,Ports=[54001]};
+            var nic=new Adapter("id","WiFi","","wifi",true,80,[grant.Source],[grant.Target]);
+            Invalid(()=>Tunnel.SocketMessage(grant with{Lookup=true}),"only one DNS socket at a time");
+            Invalid(()=>G.SshSocketRules(lookup,55,80,id).ToArray(),"no DNS permit without a startup resolver");
+            Invalid(()=>G.SshSocketRules(lookup,55,80,id,nic with{Dns=["10.42.90.1"]}).ToArray(),"no other server can receive a DNS grant");
+            var queryRules=G.SshSocketRules(lookup,55,80,id,nic).ToArray();
+            var query=queryRules.Single(r=>r.Layer==G.ConnectV4);
+            Assert(queryRules.Count(r=>r.LookupOnly)==2&&Match(query,remotePort:53)&&!Match(query)&&
+                !Match(query,remotePort:53,otherApp:true)&&!Match(query,remotePort:53,port:54002)&&
+                !Match(query,remotePort:53,nic:55)&&!Match(query,remotePort:53,proto:17)&&
+                !Match(query,remotePort:53,dest:"10.42.90.8")&&!Match(query,remotePort:853),
+                "DNS is confined to the desktop, bound port, current adapter and single TCP resolver");
+            foreach(var rule in queryRules.Where(r=>r.LookupOnly))
+                G.NativeConditions(rule,(p,n)=>{
+                    var f=G.Definition(rule,Guid.Empty,0,n,p);
+                    Assert(f.Action==G.SoftPermit&&f.Weight.Value==15,"lookup is only a soft permit within the application guard");
+                    Invalid(()=>G.Definition(rule with{LookupOnly=false},Guid.Empty,0,n,p),"an SSH grant cannot be used as DNS");
+                    Invalid(()=>G.Definition(rule with{SshOnly=false},Guid.Empty,0,n,p),"no unscoped resolver grants");
+                });
             Assert(permit.Any(r=>!r.SshOnly&&Match(r,nic:55))&&permit.Any(r=>!r.SshOnly&&Match(r,nic:81)),
                 "reject movement of an approved connection into the TUN or another adapter");
             foreach(var host in new[]{"10.0.0.1","172.16.0.1","172.31.255.254","192.168.1.1"})

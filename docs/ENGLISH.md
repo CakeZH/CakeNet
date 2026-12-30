@@ -1,12 +1,12 @@
-# CakeNet for Windows
+# CakeNet for Windows and Mac
 
 [Published releases](https://github.com/CakeZH/CakeNet/releases) · [中文主页](https://github.com/CakeZH/CakeNet#readme) · [Build notes in Chinese](https://github.com/CakeZH/CakeNet/blob/main/BUILD.md) · [Security](../SECURITY.md)
 
-CakeNet is a Windows x64 network manager with a Chinese interface. It can send different sites in one browser through different network paths. It also offers optional app-level connectivity over Tailscale. This preview does not include any proxy service, subscription, credentials or personal profiles.
+Windows x64 provides node management and selective or full proxy routing. The Mac companion connects directly to one Windows peer. Neither package includes a subscription, accounts or personal profiles. Download both packages from the [same preview release](https://github.com/CakeZH/CakeNet/releases/tag/v0.12.0-preview.1).
 
 ## Quick start
 
-1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.11.0-preview.2-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
+1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.12.0-preview.1-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
 2. Extract the ZIP to a new folder. On Windows 10 or 11 x64, launch `CakeNet.exe` as a normal user. Install Microsoft's [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for x64 if it is missing. The .NET runtime is included.
 3. Use **订阅地址** for a trusted HTTPS subscription, **分享链接** for share links, or **从 v2rayN 导入** to import supported local profiles read-only. After adding a subscription, open **订阅与分组** and press **更新** to fetch it. Select a node with **选用**.
 4. Under **分流规则**, choose **全部代理** to route ordinary public traffic through the node, or **按需代理** to select applications and site groups. The latter uses your local connection by default. **试试规则** previews a decision offline.
@@ -14,27 +14,25 @@ CakeNet is a Windows x64 network manager with a Chinese interface. It can send d
 
 Direct connections can reveal your public IP. Cached connections, hidden hostnames and app-specific DNS can affect site matching. The app restricts outbound IPv6 during proxy use. A lost protection process can lift temporary network restrictions. Do not rely on this preview as a permanent firewall or an anonymity guarantee. Test it first on a computer you can reach locally.
 
-## Optional device connections
+Selective mode reuses valid DNS answers in memory for the current proxy session. It can warm up the encrypted resolver connection with a fixed query for `example.net`. New names and expired records still require a lookup through the same proxy and resolver. The recurring `example.com` check always uses an uncached query. Full proxy mode keeps the core DNS cache disabled.
 
-**设备互联** can be used without a proxy or a proxy subscription. Sign in to Tailscale on both devices with the same account. The embedded client is application-scoped. Orca project access requires separate pairing and permission in Orca. An existing remote session can be interrupted when changing routes. Do not switch off your only remote connection.
+## Direct connections
 
-### SSH from one Mac to one private server (0.11)
+Use matching versions on both devices. The universal Mac app targets macOS 13 or later. Its menu bar item opens a local control page. It leaves the system proxy unchanged. The package has not been signed with an Apple Developer ID, notarized or tested on a physical Mac. Follow your organization’s software verification requirements.
 
-Only use this feature with permission from the network and server owners. Windows needs a single Wi-Fi or Ethernet uplink with access to the server on TCP 22. The selected Mac must be online in the same personal Tailscale account and allowed to reach the embedded device on TCP 2222.
+1. On Windows choose **设备互联 → 开始配对**. On Mac select the local Wi-Fi or Ethernet address. Exchange the two public pairing codes privately. Compare the four fingerprint groups against the other display before accepting each device.
+2. Start both ends. Windows must reach TCP 48531 on the Mac using IPv4. The same authenticated connection supports traffic both ways. There is no relay, NAT mapping service, network scan or Tailscale login.
+3. To use the Windows proxy simultaneously, select **按需代理** and explicitly turn on **设备直连**. Full proxy mode suspends the peer link. Direct peers may see your public IP.
+4. To share an authorized intranet site choose **添加网站** on the side that can reach it. Enter its origin, confirm its private address and review the grant. The entire origin, including all paths, is available to the other device. Select **打开网页** on that device and sign in using your own credentials. Use HTTPS. HTTP is plaintext on the last hop. Opening a shared site on a Mac requires a signed copy of Chrome, Edge, Brave or Chromium in /Applications.
+5. Each private window serves one origin. Cross-origin sign-in and external resources may fail. The temporary loopback entry checks which browser process owns each connection. Both devices and browsers must be trusted. Use **停止共享** to revoke access. Grants expire within eight hours. Short outages may recover automatically. Reopening a connection does not guarantee that an in-progress session will survive.
 
-Under **内网 SSH**, **保存命令** saves one command such as `ssh -C team.member+role@ssh.example.org` encrypted for this Windows account. Saving does not trigger DNS or connect to the server. On the trusted network, click **获取内网地址** and confirm the single private IPv4 address. With the proxy on, only the Windows DNS cache is checked. Use **管理** to pin a verified IPv4 manually or delete the saved command. **复制原命令** copies the original direct command, including the requested flags.
-
-1. Connect **内置 Tailscale** in **设备互联**. Under **内网 SSH**, choose **开启**. With a saved destination, select your Mac and verify the server. Compression is retained if requested. SSH agent and X11 forwarding require a fresh opt-in for each session. Only enable these options on trusted servers. To connect manually, select **临时连接其他服务器** under **管理** if you already saved a command. Select your Mac and enter the server's private IPv4 address. Choose **已有 SSH 别名** to use an existing Mac SSH alias, or **服务器用户名** to supply a login name.
-2. Verify the device and destination, then confirm. Use **复制 SSH 命令** to copy the command. Transfer it privately to the selected Mac. Run it there and check the server's host key fingerprint through a trusted independent channel. SSH authentication and keys stay on the Mac. Windows needs no new SSH account or login service.
-3. Use **停止** or **停止内网 SSH** in the tray to disconnect. This authorization lasts at most eight hours and ends on exit. Recheck the destination before reconnecting after a network change.
-
-During either proxy mode, this specific server connection still uses the Windows physical network. Other public traffic follows your proxy settings. This feature does not share a subnet. Changing network paths can interrupt active sessions. [More details in Chinese](GUIDE.md#用-mac-登录内网-ssh-服务器).
+Only enable Orca or SSH if explicitly authorized. Their own authentication and access controls still apply. Use the local Orca address `127.0.0.1:17668` on each side after enabling the feature. For an authorized SSH service on the Windows network, open the dedicated Mac entry at `127.0.0.1:2222`. Use the command prepared on Windows and verify the actual server key in the terminal. For the reverse direction, Mac Remote Login must be explicitly authorized first. See the [direct connection guide](DIRECT.md).
 
 ## Help and privacy
 
 **偏好设置 → 本机自检** shows the exact short diagnostic summary you can copy. It is not submitted automatically. Never post subscription URLs, pairing codes, tokens, private addresses, logs containing credentials or your profile directory. See the [data handling notes](../PRIVACY.md).
 
-Exit the old version before upgrading. Removing the application folder leaves the per-user data in `%LOCALAPPDATA%\CakeNet` or the legacy `%LOCALAPPDATA%\FlowRoute` directory. Save received files and sign out of the embedded client before clearing any data.
+Exit the old version before upgrading. Removing the application folder leaves the per-user data in `%LOCALAPPDATA%\CakeNet` or `%LOCALAPPDATA%\FlowRoute`. Remove unneeded pairings on each side and revoke permissions within individual applications.
 
 ## License
 

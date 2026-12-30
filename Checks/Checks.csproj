@@ -7,4 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../FlowRoute/FlowRoute.csproj" /></ItemGroup>
+  <ItemGroup><Compile Remove="SiteWindowFixture.cs" /></ItemGroup>
+  <!-- Test-only HTTP/2 resolver on loopback. Not referenced by CakeNet. -->
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
 </Project>

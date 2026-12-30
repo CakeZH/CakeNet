@@ -14,12 +14,12 @@ internal sealed class LinkProcess : IDisposable
     private readonly Stream input,output;
     private static readonly JsonSerializerOptions Compact=new(JsonSerializerDefaults.Web);
     private const int MaxJson=4_194_304;
-    internal static string Home=>Data.FileName("PersonalLink");
-    internal static bool Saved=>File.Exists(Path.Combine(Home,"device.dpapi"));
+    internal static string Home=>Data.FileName("DirectPair");
+    internal static bool Saved=>File.Exists(Path.Combine(Home,"direct.v1"));
     internal bool Alive=>!process.HasExited;
     internal int Id=>process.Id;
 
-    private static void PrivateArea(string path)
+    internal static void PrivateArea(string path)
     {
         var dir=new DirectoryInfo(path);
         if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("互联目录不可用。");
@@ -37,10 +37,11 @@ internal sealed class LinkProcess : IDisposable
     // The same digest determines the child name and its protected routing rule.
     private static readonly Lazy<string> ExecutableDigest=new(()=>{
         using var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowRoute.Link.bin")
-            ??throw new IOException("找不到内置 Tailscale。");
+            ??throw new IOException("找不到设备直连组件。");
         return Convert.ToHexString(SHA256.HashData(source));
     });
     internal static string FileName=>"CakeNet.Link-"+ExecutableDigest.Value[..16]+".exe";
+    internal static string RuntimePath=>Path.Combine(Home,"Runtime",FileName);
     private static FileStream VerifiedFile()
     {
         Directory.CreateDirectory(Data.Folder);
@@ -48,9 +49,9 @@ internal sealed class LinkProcess : IDisposable
         string helpers=Path.Combine(Home,"Runtime");
         PrivateArea(helpers);
         using var original=Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowRoute.Link.bin")
-            ??throw new IOException("找不到内置 Tailscale。");
+            ??throw new IOException("找不到设备直连组件。");
         var hash=Convert.FromHexString(ExecutableDigest.Value);
-        string file=Path.Combine(helpers,FileName);
+        string file=RuntimePath;
         if(!File.Exists(file))
         {
             var temp=Path.Combine(helpers,Data.Id()+".new");
@@ -129,43 +130,7 @@ internal sealed class LinkProcess : IDisposable
         finally{CryptographicOperations.ZeroMemory(raw);}
     }
     internal JsonElement Call(object request){Write(request);return Response();}
-    internal MeshSnapshot Status()
-    {
-        Write(new {op="status"});
-        return MeshSnapshot.Parse(Read(),fromBuiltIn:true);
-    }
-    internal void Upload(object q,Stream source,IProgress<long> progress,CancellationToken token)
-    {
-        if(!Call(q).GetProperty("ready").GetBoolean())throw new IOException();
-        CopyExact(source,input,source.Length,progress,token);
-        input.Flush();
-        Response();
-    }
-    internal void Download(object q,Stream file,long size,CancellationToken cancel)
-    {
-        var reply=Call(q);
-        if(!reply.GetProperty("ready").GetBoolean()||reply.GetProperty("size").GetInt64()!=size)throw new IOException();
-        CopyExact(output,file,size,null,cancel);
-        Response();
-    }
-    internal static void CopyExact(Stream from,Stream to,long size,IProgress<long>? progress,CancellationToken token)
-    {
-        if(size<0)throw new InvalidDataException("文件大小无效。");
-        var bytes=new byte[65536];long sent=0,last=0;
-        try
-        {
-            while(sent<size)
-            {
-                token.ThrowIfCancellationRequested();
-                int n=from.Read(bytes,0,(int)Math.Min(size-sent,bytes.Length));
-                if(n==0)throw new EndOfStreamException();
-                to.Write(bytes,0,n);sent+=n;
-                if(Environment.TickCount64-last>120){progress?.Report(sent);last=Environment.TickCount64;}
-            }
-            progress?.Report(sent);
-        }
-        finally{CryptographicOperations.ZeroMemory(bytes);}
-    }
+    internal MeshSnapshot Status()=>MeshSnapshot.Native(Call(new{op="status"}));
     public void Dispose()
     {
         try

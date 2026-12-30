@@ -1,4 +1,4 @@
-# Third-party notices for CakeNet 0.11.0-preview.2
+# Third-party notices for CakeNet 0.12.0-preview.1
 
 The [CakeNet license](../LICENSE) applies to original project material. This distribution includes separately licensed software, notices, data and artwork. CakeNet's exclusion clause does not change the licenses of those components. The portable archive includes this notice folder and the project license.
 
@@ -12,8 +12,6 @@ The desktop shell uses the .NET 10.0.16 Windows Desktop runtime and the Microsof
 
 CakeNet is an independent project. It does not bundle the v2rayN GUI or its database. No personal proxy profile, subscription or production credentials are included in the build.
 
-The bundled Windows connectivity host uses [Tailscale tsnet v1.106.8](https://github.com/tailscale/tailscale/tree/v1.106.8) under BSD-3-Clause, Go 1.27.5 and their linked dependencies. See Embedded-Notices.txt. The build omits Windows shell integration and adds a local, time-limited same-user consent check to incoming transfers. See the MeshCore directory in the source archive for these adaptations.
-
-CakeNet can also work with an independently installed [official Tailscale desktop client](https://tailscale.com/download). It does not include the desktop client, credentials, or a pre-authorized device. This independent project is not endorsed by Tailscale.
+The Windows and macOS direct clients are built from NativeLink with Go 1.27.5 and separately licensed packages, including smux, go-winio, go-macos/keychain and go-macos/objc. [Embedded-Notices.txt](Embedded-Notices.txt) contains the Go runtime license and notices for dependencies linked on either platform. The version and checksum manifests are in NativeLink/go.mod and NativeLink/go.sum. The Mac application does not ship Xray, WebView2, a browser or a VPN client.
 
 Orca interoperability uses a separately installed [Orca desktop application](https://orca.dev/). CakeNet does not distribute Orca binaries or source code, issue Orca access links or provide an Orca account. Orca retains control of pairing, project permissions and revocation.

@@ -45,9 +45,38 @@ internal static partial class Checks
         var all=scene with{Split=split with{Enabled=false}};
         Assert(!Plan(all).Build(net).Contains("freedom")&&Plan(all).Build(net)==Plan(scene with{Split=null}).Build(net),
             "disabling selective routing restores the old full-tunnel profile exactly");
+        var preferred=scene with{Split=split with{LocalLink=true}};
+        var withLocal=Plan(preferred);
+        var localConfig=withLocal.Build(net);
+        await Engine.CheckConfig(localConfig);
+        var localJson=JsonNode.Parse(localConfig)!;
+        string link=LinkProcess.RuntimePath,normalizedPath=Apps.InstalledPath(link).Replace('\\','/');
+        var exits=localJson["routing"]!["rules"]!.AsArray();
+        var expected=raw["inbounds"]!.DeepClone();
+        expected[0]!["settings"]!["autoSystemWfpBlockLeak"]=ProtectedMesh.LeakProtection(TunnelPlan.Base(net),true);
+        Assert(!active.LocalLink&&withLocal.LocalLink&&
+            JsonSerializer.Deserialize<TunnelPlan>(JsonSerializer.Serialize(withLocal,Data.Json),Data.Json)!.Build(net)==localConfig&&
+            JsonNode.DeepEquals(localJson["dns"],raw["dns"])&&JsonNode.DeepEquals(localJson["inbounds"],expected)&&
+            JsonNode.DeepEquals(localJson["outbounds"],raw["outbounds"])&&exits.Take(5).Select(x=>x!.ToJsonString()).SequenceEqual(routing.Take(5).Select(x=>x!.ToJsonString())),
+            "only explicit private port guard handoff and link routing change, preserving DNS, IPv6 and address pool protection");
+        Assert(exits[5]!["process"]!.AsArray().Count==1&&exits[5]!["process"]![0]!.ToString()==normalizedPath&&
+            exits[5]!["outboundTag"]!.ToString()=="local"&&exits[6]!["outboundTag"]!.ToString()=="proxy",
+            "local preference applies to one version-specific embedded image, before the generic process rule");
+        Assert(SplitPolicy.Preview(scene,"example.org",link).Exit=="v2ray"&&SplitPolicy.Preview(preferred,"example.org",link).Exit=="direct"&&
+            SplitPolicy.Preview(preferred,"example.org",link.ToUpperInvariant()).Exit=="direct"&&
+            SplitPolicy.Preview(preferred,"example.org",Path.Combine(@"C:\Elsewhere",LinkProcess.FileName)).Exit=="v2ray"&&
+            SplitPolicy.Preview(preferred,"example.org","Orca.exe").Exit=="v2ray"&&SplitPolicy.Preview(preferred,"example.org","CakeNet.exe").Exit=="v2ray"&&
+            SplitPolicy.Preview(preferred,"chatgpt.com","chrome.exe").Exit=="v2ray"&&SplitPolicy.Preview(preferred,"100.72.33.7",link).Exit=="block",
+            "same filename outside the private runtime, AI, desktop, browser and device destinations retain their policy");
+        var denyFirst=preferred with{Split=preferred.Split! with{Rules=[new(Data.Id(),"domain","blocked.example","","block")]}};
+        Assert(SplitPolicy.Preview(denyFirst,"blocked.example",link).Exit=="block","blocking stays ahead of local preference");
+        Assert(Plan(preferred with{Split=preferred.Split! with{Enabled=false}}).Build(net)==Plan(all).Build(net),
+            "full tunnel discards saved local transport preference");
+        Invalid(()=>(withLocal with{Packs=null}).Build(net),"reject a forced local link in full-tunnel mode");
         var minimal=Plan(scene with{Split=new(true,[],[])}).Build(net);
         Assert(!minimal.Contains("fakedns")&&!minimal.Contains("domain:google.com")&&!minimal.Contains("Orca"),"all service groups may be turned off");
         await Engine.CheckConfig(minimal);
+        await SplitDnsCacheTests(active,Plan(all),net);
         Invalid(()=>(active with{Packs=["missing"]}).Build(net),"unknown group denied by privileged configuration builder");
         Invalid(()=>Valid(scene with{Split=split with{Groups=["orca","orca"]}}),"duplicate group selection denied");
         Invalid(()=>Valid(scene with{Rules=[new(Data.Id(),"domain","example.test","","direct")]}),"full mode rejects direct destinations");
@@ -93,14 +122,17 @@ internal static partial class Checks
             SplitPolicy.Preview(custom,"ignored.test").Exit=="direct","block then app then domain specificity, with disabled rules ignored");
         Assert(SplitPolicy.Preview(custom,"203.0.113.8").Exit=="direct"&&SplitPolicy.Preview(custom,"203.0.113.9").Exit=="v2ray"&&
             SplitPolicy.Preview(custom,"2001:db8::2").Exit=="block"&&SplitPolicy.Preview(custom,"127.0.0.1").Exit=="system"&&
-            SplitPolicy.Preview(custom,"100.64.1.1").Exit=="mesh","longest prefix with no bypass of IPv6, loopback or device handling");
+            SplitPolicy.Preview(custom,"100.64.1.1").Exit=="block","longest prefix with no bypass of IPv6, loopback or device handling");
         await Engine.CheckConfig(Plan(custom).Build(net));
         Assert(true,"Xray accepts mixed custom and built-in domain, IP and process rules");
         Assert(SplitPolicy.Preview(custom,"regular.example",Path.GetFileName(Environment.ProcessPath!)).Exit=="v2ray",
             "a unique executable filename in the preview uses its custom path rule");
         SplitGuardTests(net);
+        await LinkDatagram(config,false);
+        await LinkDatagram(localConfig,true);
         await SplitTraffic(scene);
         await SplitTraffic(more);
+        await SplitTraffic(more with{Split=more.Split! with{LocalLink=true}});
         await SplitTraffic(custom);
         var exceptions=scene with{Split=split with{Rules=[
             new(Data.Id(),"domain","*.example.org","","v2ray"),

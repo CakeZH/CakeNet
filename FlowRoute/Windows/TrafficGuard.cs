@@ -37,7 +37,7 @@ internal sealed partial class TrafficGuard:IDisposable
             Low=new(){Type=U8,Value=low};High=new(){Type=U8,Value=high};
         }
     }
-    internal sealed record GuardRule(Guid Layer,Condition[] Conditions,Interval? ProtocolInterval=null,IpMask? RemoteMask=null,bool CoreOnly=false,bool SshOnly=false);
+    internal sealed record GuardRule(Guid Layer,Condition[] Conditions,Interval? ProtocolInterval=null,IpMask? RemoteMask=null,bool CoreOnly=false,bool SshOnly=false,bool LookupOnly=false,int ServicePort=0);
     // X64 layouts from Windows SDK fwpmtypes.h. Unspecified fields are zero initialized.
     [StructLayout(LayoutKind.Explicit,Size=72)]
     internal struct Session
@@ -81,24 +81,16 @@ internal sealed partial class TrafficGuard:IDisposable
     [DllImport("fwpuclnt.dll",ExactSpelling=true)]private static extern uint FwpmFilterGetById0(SessionHandle engine,ulong id,out IntPtr filter);
     [DllImport("fwpuclnt.dll",ExactSpelling=true)]private static extern void FwpmFreeMemory0(ref IntPtr data);
 
-    internal static IEnumerable<GuardRule> Rules(int tun=0,IPAddress? remote=null,int port=0,ProtectedMesh? mesh=null,int directIndex=0,IntPtr coreId=default)
+    internal static IEnumerable<GuardRule> Rules(int tun=0,IPAddress? remote=null,int port=0,int directIndex=0,IntPtr coreId=default)
     {
         bool connected=tun>0;
         if(connected&&(remote?.AddressFamily!=AddressFamily.InterNetwork||port is <1 or >65535))
             throw new InvalidDataException("节点出口无效。");
-        if(mesh?.Peers.Length==0)mesh=null;
         if(directIndex!=0||coreId!=IntPtr.Zero)
         {
-            if(!connected||directIndex<=0||directIndex==tun||directIndex==mesh?.Index||coreId==IntPtr.Zero)
+            if(!connected||directIndex<=0||directIndex==tun||coreId==IntPtr.Zero)
                 throw new InvalidDataException("本地出口无效。");
-            foreach(var filter in AppScope(tun,directIndex,coreId,mesh))yield return filter;
-        }
-        if(mesh!=null)
-        {
-            if(!connected||mesh.Index==tun||mesh.Index<=0||!MeshSnapshot.IsAddress(mesh.Local)||
-               mesh.Peers.Any(p=>!MeshSnapshot.IsAddress(p)||p==mesh.Local))
-                throw new InvalidDataException("Tailscale 专用网卡无效。");
-            foreach(var deny in MeshRules(mesh))yield return deny;
+            foreach(var filter in AppScope(tun,directIndex,coreId))yield return filter;
         }
         foreach(bool v6 in new[]{false,true})
         {
@@ -122,9 +114,6 @@ internal sealed partial class TrafficGuard:IDisposable
             foreach(uint protocol in new uint[]{6,17})
             {
                 var basis=new List<Condition>(common){new(Protocol,Equal,U8,protocol)};
-                // The separate mesh denies bind this one local IP to one adapter, one peer set
-                // and non-DNS traffic only. Never extend the physical-interface exception.
-                if(!v6&&mesh!=null)basis.Add(new(LocalAddress,NotEqual,U32,ProtectedMesh.Number(mesh.Local)));
                 if(protocol==17)
                 {
                     // Keep DHCP renewals possible, but never exempt a different destination port.
@@ -152,7 +141,11 @@ internal sealed partial class TrafficGuard:IDisposable
     }
     private readonly Guid sub=Guid.NewGuid();
     private readonly SessionHandle handle;
-    private (ulong Id,uint Action,Guid Layer)[] ids=[];
+    private readonly record struct RuleId(ulong Id,uint Action,Guid Layer);
+    private RuleId[] ids=[];
+    private int connectedTun;
+    private Dictionary<SocketBinding,RuleId[]> sockets=[];
+    private IEnumerable<RuleId> AllRules()=>ids.Concat(sockets.Values.SelectMany(items=>items)).Concat(direct.Values.SelectMany(items=>items));
     private static void Check(uint error)
     {
         if(error!=0)throw new IOException($"Windows 网络保护不可用（{error:X8}）。");
@@ -166,7 +159,7 @@ internal sealed partial class TrafficGuard:IDisposable
         catch{handle.Dispose();throw;}
     }
     internal void Lock()=>Replace(Rules().Concat(PrivateDenies(0)));
-    internal void Connect(int tun,IPAddress remote,int port,ProtectedMesh? mesh=null)=>Replace(Rules(tun,remote,port,mesh).Concat(PrivateDenies(tun)));
+    internal void Connect(int tun,IPAddress remote,int port)=>Replace(Rules(tun,remote,port).Concat(PrivateDenies(tun)),tun);
     // Both pointers must stay valid until FwpmFilterAdd0 has copied all conditions.
     internal static void NativeConditions(GuardRule rule,Action<IntPtr,uint> use)
     {
@@ -199,35 +192,50 @@ internal sealed partial class TrafficGuard:IDisposable
         }
     }
     private readonly object filters=new();
-    private void Replace(IEnumerable<GuardRule> rules)
+    private void Replace(IEnumerable<GuardRule> rules,int tun=0)
     {
-        lock(filters)ReplaceLocked(rules);
+        lock(filters)
+        {
+            ids=Transaction(name=>{
+                if(ids.Length==0)
+                {
+                    var layer=new SubLayer{Key=sub,Name=name,Weight=0x8200};
+                    Check(FwpmSubLayerAdd0(handle,ref layer,IntPtr.Zero));
+                }
+                foreach(var id in AllRules())Check(FwpmFilterDeleteById0(handle,id.Id));
+                return Install(rules,name);
+            });
+            sockets.Clear();direct.Clear();
+            connectedTun=tun;
+        }
     }
-    private void ReplaceLocked(IEnumerable<GuardRule> rules)
+    private RuleId[] Install(IEnumerable<GuardRule> rules,IntPtr name)
     {
-        Check(FwpmTransactionBegin0(handle,0));
-        var added=new List<(ulong Id,uint Action,Guid Layer)>();
+        var added=new List<RuleId>();
+        foreach(var rule in rules)
+        {
+            NativeConditions(rule,(pointer,count)=>{
+                var filter=Definition(rule,sub,name,count,pointer);
+                Check(FwpmFilterAdd0(handle,ref filter,IntPtr.Zero,out var id));
+                added.Add(new(id,filter.Action,rule.Layer));
+            });
+        }
+        return added.ToArray();
+    }
+    private T Transaction<T>(Func<IntPtr,T> change)
+    {
         var name=Marshal.StringToHGlobalUni("CakeNet · Temporary network protection");
         try
         {
-            if(ids.Length==0)
+            Check(FwpmTransactionBegin0(handle,0));
+            try
             {
-                var layer=new SubLayer{Key=sub,Name=name,Weight=0x8200};
-                Check(FwpmSubLayerAdd0(handle,ref layer,IntPtr.Zero));
+                var result=change(name);
+                Check(FwpmTransactionCommit0(handle));
+                return result;
             }
-            foreach(var id in ids)Check(FwpmFilterDeleteById0(handle,id.Id));
-            foreach(var rule in rules)
-            {
-                NativeConditions(rule,(pointer,count)=>{
-                    var filter=Definition(rule,sub,name,count,pointer);
-                    Check(FwpmFilterAdd0(handle,ref filter,IntPtr.Zero,out var id));
-                    added.Add((id,filter.Action,rule.Layer));
-                });
-            }
-            Check(FwpmTransactionCommit0(handle));
-            ids=added.ToArray();
+            catch{FwpmTransactionAbort0(handle);throw;}
         }
-        catch{FwpmTransactionAbort0(handle);throw;}
         finally{Marshal.FreeHGlobal(name);}
     }
     internal bool Healthy()
@@ -236,7 +244,7 @@ internal sealed partial class TrafficGuard:IDisposable
     }
     private bool HealthyLocked()
     {
-        foreach(var id in ids)
+        foreach(var id in AllRules())
         {
             if(FwpmFilterGetById0(handle,id.Id,out var ptr)!=0||ptr==IntPtr.Zero)return false;
             try

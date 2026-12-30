@@ -27,11 +27,6 @@ internal static partial class Checks
             Assert(app.Pid>0&&app.Birth>0,"current signed Orca desktop owns the expected socket, no connection attempted");
             return;
         }
-        if(args.Length==1&&args[0]=="--read-mesh")
-        {
-            await ReadLocalMesh();
-            return;
-        }
         if(args.Length==1 && args[0]=="--read-local")
         {
             await CheckLocalImport();

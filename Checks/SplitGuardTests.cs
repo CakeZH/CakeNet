@@ -31,7 +31,7 @@ internal static partial class Checks
             var blob=Marshal.PtrToStringUni(Marshal.ReadIntPtr(id,8));
             Assert(blob!=null&&blob.EndsWith("\\"+Path.GetFileName(Environment.ProcessPath),StringComparison.OrdinalIgnoreCase),
                 "native Windows image ID resolves the exact test process");
-            Guard.GuardRule[] Rules(int nic,IntPtr image)=>Guard.Rules(55,node,8443,null,nic,image).ToArray();
+            Guard.GuardRule[] Rules(int nic,IntPtr image)=>Guard.Rules(55,node,8443,nic,image).ToArray();
             var split=Rules(80,id);
             var allow=split.Where(r=>r.CoreOnly).ToArray();
             int passes=0;
