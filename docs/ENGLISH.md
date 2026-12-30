@@ -2,11 +2,11 @@
 
 [Published releases](https://github.com/CakeZH/CakeNet/releases) · [中文主页](https://github.com/CakeZH/CakeNet#readme) · [Build notes in Chinese](https://github.com/CakeZH/CakeNet/blob/main/BUILD.md) · [Security](../SECURITY.md)
 
-Windows x64 provides node management and selective or full proxy routing. The Mac companion connects directly to one Windows peer. Neither package includes a subscription, accounts or personal profiles. Download both packages from the [same preview release](https://github.com/CakeZH/CakeNet/releases/tag/v0.12.0-preview.1).
+Both desktop clients include their own node catalog, subscription manager, latency tests, full and selective proxy modes, and optional direct pairing with one peer. Neither package includes personal profiles or subscriptions. See the [preview release](https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1).
 
 ## Quick start
 
-1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.12.0-preview.1-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
+1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.13.0-preview.1-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
 2. Extract the ZIP to a new folder. On Windows 10 or 11 x64, launch `CakeNet.exe` as a normal user. Install Microsoft's [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for x64 if it is missing. The .NET runtime is included.
 3. Use **订阅地址** for a trusted HTTPS subscription, **分享链接** for share links, or **从 v2rayN 导入** to import supported local profiles read-only. After adding a subscription, open **订阅与分组** and press **更新** to fetch it. Select a node with **选用**.
 4. Under **分流规则**, choose **全部代理** to route ordinary public traffic through the node, or **按需代理** to select applications and site groups. The latter uses your local connection by default. **试试规则** previews a decision offline.
@@ -16,13 +16,19 @@ Direct connections can reveal your public IP. Cached connections, hidden hostnam
 
 Selective mode reuses valid DNS answers in memory for the current proxy session. It can warm up the encrypted resolver connection with a fixed query for `example.net`. New names and expired records still require a lookup through the same proxy and resolver. The recurring `example.com` check always uses an uncached query. Full proxy mode keeps the core DNS cache disabled.
 
-## Direct connections
+## Mac proxy and pairing
 
-Use matching versions on both devices. The universal Mac app targets macOS 13 or later. Its menu bar item opens a local control page. It leaves the system proxy unchanged. The package has not been signed with an Apple Developer ID, notarized or tested on a physical Mac. Follow your organization’s software verification requirements.
+The universal Mac app targets macOS 13 or later. It was cross-built on Windows. It has no Apple Developer ID signature or notarization and has not been tested on a physical Mac. Verify the ZIP and follow your organization’s software verification requirements. Retain a working fallback. The 0.12 direct pairing format is unchanged.
+
+Quit the previous version in the menu bar, install CakeNet.app in Applications and open it. In **节点与订阅 → 添加节点**, add your own HTTPS subscription, supported share links or a local v2rayN database. Choose **一键测延迟** to measure HTTPS latency through your nodes, then **选用**. Set **分流规则** and choose **网络连接 → 开启代理**. Only approve the expected macOS system dialog. Closing the tab leaves the app running. The menu bar provides a stop command.
+
+The temporary Mac helper creates a utun interface, routes and a supplemental resolver. Xray runs without administrator privileges. Existing connections, scoped DNS, interface-bound traffic and more specific routes may remain outside the tunnel. Check your actual egress, DNS and IPv6. Stop sensitive traffic before changing settings. See the [Mac guide](MACOS.md).
+
+## Direct connections
 
 1. On Windows choose **设备互联 → 开始配对**. On Mac select the local Wi-Fi or Ethernet address. Exchange the two public pairing codes privately. Compare the four fingerprint groups against the other display before accepting each device.
 2. Start both ends. Windows must reach TCP 48531 on the Mac using IPv4. The same authenticated connection supports traffic both ways. There is no relay, NAT mapping service, network scan or Tailscale login.
-3. To use the Windows proxy simultaneously, select **按需代理** and explicitly turn on **设备直连**. Full proxy mode suspends the peer link. Direct peers may see your public IP.
+3. On each device using the proxy, choose **按需代理** and enable **设备直连** on Windows or **允许设备直连** on Mac. Full mode suspends the peer link. Direct peers may see your public IP.
 4. To share an authorized intranet site choose **添加网站** on the side that can reach it. Enter its origin, confirm its private address and review the grant. The entire origin, including all paths, is available to the other device. Select **打开网页** on that device and sign in using your own credentials. Use HTTPS. HTTP is plaintext on the last hop. Opening a shared site on a Mac requires a signed copy of Chrome, Edge, Brave or Chromium in /Applications.
 5. Each private window serves one origin. Cross-origin sign-in and external resources may fail. The temporary loopback entry checks which browser process owns each connection. Both devices and browsers must be trusted. Use **停止共享** to revoke access. Grants expire within eight hours. Short outages may recover automatically. Reopening a connection does not guarantee that an in-progress session will survive.
 
@@ -32,7 +38,7 @@ Only enable Orca or SSH if explicitly authorized. Their own authentication and a
 
 **偏好设置 → 本机自检** shows the exact short diagnostic summary you can copy. It is not submitted automatically. Never post subscription URLs, pairing codes, tokens, private addresses, logs containing credentials or your profile directory. See the [data handling notes](../PRIVACY.md).
 
-Exit the old version before upgrading. Removing the application folder leaves the per-user data in `%LOCALAPPDATA%\CakeNet` or `%LOCALAPPDATA%\FlowRoute`. Remove unneeded pairings on each side and revoke permissions within individual applications.
+Exit before upgrading. Removing the application leaves per-user data under `%LOCALAPPDATA%\CakeNet` or `%LOCALAPPDATA%\FlowRoute` on Windows, and in `~/Library/Application Support/CakeNet` and the login keychain on Mac. Remove unneeded pairings on each side and revoke permissions within individual applications.
 
 ## License
 

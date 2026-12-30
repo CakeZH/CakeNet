@@ -4,25 +4,25 @@
 
 <p align="center">按应用和网站分流，让自己的两台电脑互访获准的内网页面。</p>
 <p align="center"><b>Windows x64 与 macOS</b>　·　中文界面　·　开发预览版　·　源码可见</p>
-<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.12.0-preview.1/CakeNet-0.12.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.12.0-preview.1/CakeNet-0.12.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.12.0-preview.1">预览版说明与校验值</a></p>
+<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/CakeNet-0.13.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/CakeNet-0.13.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1">预览版说明与校验值</a></p>
 <p align="center"><a href="docs/MACOS.md">Mac 安装</a>　·　<a href="docs/GUIDE.md">Windows 手册</a>　·　<a href="docs/DIRECT.md">两台电脑配对</a>　·　<a href="PRIVACY.md">数据与联网</a>　·　<a href="docs/ENGLISH.md">English</a></p>
 
 ![CakeNet 分流规则，两列开关分别选择应用和网站](docs/images/rules.png)
 
-CakeNet 在 Windows 上提供节点管理和分流。Mac 端负责与 Windows 直接互联。可以直接导入已有配置，也可以只开设备互联。**程序不提供代理服务器、免费节点、订阅或共享账号。** 截图使用演示数据。
+Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代理、按应用和网站分流。在两台电脑上还可单独启用互联。**程序不提供代理服务器、免费节点、订阅或共享账号。** 截图使用演示数据。
 
-> **v0.12.0-preview.1** 是直连预览版。两端都要使用新版，不依赖 Tailscale。旧版设备配对不会迁移。Mac 版适用于 macOS 13 及以上，尚未经过 Apple Developer ID 签名、公证或真机验收。请保留现有工作连接，确认新版可用后再切换。[旧版下载](https://github.com/CakeZH/CakeNet/releases/tag/v0.10.0-preview.1) · [构建说明](BUILD.md)
+> **v0.13.0-preview.1** 首次加入 Mac 全机代理。Mac 通用包面向 macOS 13 及以上，在 Windows 交叉构建，尚未经过 Apple Developer ID 签名、公证或 Mac 真机验收。请先在非关键环境试用。保留 [0.12 互联版](https://github.com/CakeZH/CakeNet/releases/tag/v0.12.0-preview.1) 以便回退，本次沿用它的配对和协议。[构建说明](BUILD.md)
 
 ## 第一次使用
 
-1. 使用同一版本的两端程序。核对来源和配套的 SHA256SUMS.txt，解压完整的 ZIP。请保留仍在使用的旧版。
-2. Windows 10 / 11 x64 上以普通用户打开 CakeNet.exe，需要 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。.NET 运行时、Xray 和互联组件已包含在内。Mac 只用作设备互联时不需要代理节点。
-3. 按下面的表格选择用途。打开程序时代理默认关闭。首次使用代理时需要同意 Windows 管理员提示，单独使用内置互联不需要开启代理。
+1. 按需下载 Windows 或 Mac 程序，核对来源和配套的 SHA256SUMS.txt，解压完整的 ZIP。请保留仍在使用的旧版。
+2. Windows 10 / 11 x64 上以普通用户打开 CakeNet.exe，需要 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。Mac 上从菜单栏退出旧版后，把 CakeNet.app 放进「应用程序」。两端都已内置 Xray，第一次使用需自行导入节点。不会跨设备同步私人配置。
+3. 打开程序时代理默认关闭。仅在主动开启代理时确认操作系统的管理员授权。仅使用设备互联无需代理节点。
 
 | 我想做什么 | 在哪里设置 |
 | --- | --- |
-| 已经在用 v2rayN | 首页 → 从 v2rayN 导入。只读导入本机支持的节点与分组，开启代理前先退出原客户端。 |
-| 有订阅或分享链接 | 首页 → 订阅地址或分享链接。首次保存订阅后点「更新」，在「节点」里点「选用」。 |
+| 已经在用 v2rayN | Windows 首页 → 从 v2rayN 导入。Mac 节点与订阅 → 添加节点 → v2rayN。使用只读方式，导入前请先退出原客户端。 |
+| 有订阅或分享链接 | 节点与订阅 → 添加节点，选择订阅网址或分享链接，按需更新。可一键测延迟，选用节点后回到「网络连接」开启代理。 |
 | 只代理几个网站 | 分流规则 → 按需代理。勾选网站即可，给整个浏览器添加规则会影响它打开的所有网页。 |
 | 在任一端登录对方的内网站点 | 设备互联 → 开始配对。核对两台设备的指纹，连接后由网站所在的一侧点「添加网站」。 |
 | 用 Orca 互相操作项目 | 两端分别启用 Orca 互联，在 Orca 内配对并控制项目权限。 |
@@ -35,7 +35,7 @@ CakeNet 在 Windows 上提供节点管理和分流。Mac 端负责与 Windows �
 在软件包目录运行下方命令，将结果与可信来源提供的 `SHA256SUMS.txt` 中同名文件的值逐字比对。如果不一致，请勿运行。校验值用于核对文件完整性，不能代替签名。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.12.0-preview.1-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.13.0-preview.1-win-x64.zip'
 ```
 
 预览版尚未进行代码签名。遇到系统警告，请先核实来源。无需关闭 SmartScreen、防病毒软件或 Windows 防火墙。
@@ -45,11 +45,19 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.12.0-preview.1-win-x64.
 
 **全部代理** 是新安装的默认范围。开启后，应用将通常的 IPv4 公网连接送往所选节点。**按需代理** 首次推荐 Orca 与内置 AI、Google、ChatGPT 和 YouTube。普通应用默认走本地。GitHub、开发依赖、编辑器和脚本工具可分别开启。
 
-打开「试试规则」，输入 `example.org`，再加上 `Orca.exe`，可以看到同一个目标如何因应用而改变出口。预览不会访问网站。
+在分流规则的预览中输入 `example.org`，再加上 Windows 的 `Orca.exe` 或 Mac 的 `Orca`，可以看到应用如何影响出口。预览不会访问网站。
 
 | 空白首页 | 本地规则预览 |
 | --- | --- |
 | ![首次使用页面](docs/images/welcome.png) | ![本机匹配结果](docs/images/preview.png) |
+
+### Mac 控制页
+
+| 代理开关与设备状态 | 按应用、网站和场景分流 |
+| --- | --- |
+| ![Mac 网络连接](docs/images/mac-network.png) | ![Mac 分流规则](docs/images/mac-rules.png) |
+
+截图来自真实控制页的模拟浏览器测试。详见 [Mac 安装和使用说明](docs/MACOS.md)。
 
 ## Windows 与 Mac 直连
 
@@ -65,16 +73,16 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.12.0-preview.1-win-x64.
 
 1. 两台电脑交换公钥配对码，核对指纹。Windows 需要能到达 Mac 的 TCP 48531。受限网络可能无法连接。没有中继或自动端口映射。
 2. 由能正常访问内网的一侧添加获准的网站。另一侧点「打开网页」并在独立窗口用自己的账号登录。可以双向同时使用。每次只允许指定协议、主机和端口下的所有路径，最长 8 小时。
-3. Windows 使用代理时，只有「按需代理」并开启「设备直连」才允许互联。「全部代理」暂停互联。Mac 的系统代理保持不变。
+3. 需要与代理并用时，在开启代理的设备上选「按需代理」，允许设备直连。「全部代理」会暂停互联。
 
 详见[配对和网页授权](docs/DIRECT.md)及 [Mac 预览说明](docs/MACOS.md)。本次迁移不包含旧版的文件收发与远程桌面入口。
 
 ## 使用前请了解
 
 - **本地直连会暴露本地公网 IP。** 自带加密解析、隐藏主机名、复用连接和应用代联网可能影响网站识别。需要统一出口时选「全部代理」。请勿把代理、IP 评分或临时断线保护当作匿名保证。
-- 代理通过 TUN 和临时 Windows 过滤规则工作，限制本机 IPv6 外联。部分局域网、公司 VPN 和仅支持 IPv6 的服务可能不可用。请遵守所在网络的使用规定，避免在唯一的远程会话中切换网络。
+- Windows 通过 TUN 和临时过滤规则工作。Mac 使用临时 utun、IPv4 和 IPv6 路由及补充 DNS 解析器。已有连接、明确绑定物理接口的流量以及其他特定路由可能不经过 Mac 隧道。部分局域网、公司 VPN 和仅支持 IPv6 的服务可能不可用。避免在唯一的远程会话中切换网络。
 - 授权网页的原始登录状态留在本机。跨域单点登录或外部资源可能被拦截。仅在两端、网站和网络都允许的情况下使用。Orca 和 SSH 各自单独授权。
-- 关闭窗口可能只会最小化到托盘。升级前请保存工作，从托盘「退出」旧版后再打开新版。解压到新目录仍会读取同一 Windows 账户的数据。
+- 关闭 Windows 窗口可能只会最小化到托盘。Mac 关闭浏览器标签页后仍继续运行。升级前请先保存工作，从托盘或菜单栏退出旧版。
 - 已做本机回环、模拟设备和界面测试。尚未在各种真实网卡、管理员隧道和公司 VPN 组合上完成实机验收。请先在能本地恢复网络的设备上试用。
 
 ## 反馈与开发

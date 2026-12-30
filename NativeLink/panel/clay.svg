@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>CakeNet · Clay</title>
+  <rect width="64" height="64" rx="15" fill="#F9ECDD"/>
+  <g fill="none" stroke="#9D432F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5">
+    <path d="M14 48V30Q14 24 20 24H44Q50 24 50 30V48M10 48H54M14 36C24 26 24 46 34 36S43 42 50 36M32 24V15"/>
+    <circle cx="32" cy="14" r="5" fill="#9D432F" stroke="none"/>
+  </g>
+</svg>

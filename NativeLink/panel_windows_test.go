@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"cakenet.local/link/internal/link"
+	"cakenet.local/link/internal/macproxy"
 	"cakenet.local/link/internal/site"
 	"cakenet.local/link/internal/trust"
 )
@@ -81,11 +82,20 @@ func TestPanelBrowser(t *testing.T) {
 	}
 	done := make(chan struct{})
 	panel := dashboard{host: l.Addr().String(), quit: func() { close(done) }}
+	power, err := macproxy.BrowserFixture(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer power.Close()
+	panel.network = func(input []byte) map[string]any { return power.Handle(input, m.disconnect) }
 	if e = panel.loadAssets(); e != nil {
 		t.Fatal(e)
 	}
 	const ip = "192.168.11.50"
 	panel.process = func(q request) (result, error) {
+		if (q.Op == "connect" || q.Op == "pair") && !power.AllowsLink() {
+			return nil, noPeer
+		}
 		switch q.Op {
 		case "card":
 			return result{"ok": true, "code": trust.Card(m.cfg.Identity.Cert) + "~" + ip}, nil
@@ -163,7 +173,7 @@ func TestPanelBrowser(t *testing.T) {
 	fmt.Println("PANEL_FIXTURE", panel.url(), trust.Card(b.Cert))
 	select {
 	case <-done:
-	case <-time.After(80 * time.Second):
+	case <-time.After(155 * time.Second):
 		t.Fatal("panel did not exit")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

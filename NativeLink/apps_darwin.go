@@ -66,7 +66,26 @@ func browserPath() string {
 	}
 	return ""
 }
+
+const checkWindowID = "check-ip"
+
+func openIP(id string) error {
+	location := map[string]string{
+		"IPCheck.ing": "https://ipcheck.ing/", "DNSLeakTest": "https://www.dnsleaktest.com/", "Test-IPv6": "https://test-ipv6.com/",
+		"BrowserLeaks": "https://browserleaks.com/webrtc", "Ping0": "https://ping0.cc/", "IPQualityScore": "https://www.ipqualityscore.com/free-ip-lookup-proxy-vpn-test",
+	}[id]
+	if location == "" {
+		return noPeer
+	}
+	endWindow(checkWindowID)
+	return startProfile(checkWindowID, []string{"--new-window", location})
+}
 func openWindow(id, origin, endpoint string) error {
+	return startProfile(id, []string{"--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+		"--proxy-server=http://" + endpoint, "--proxy-bypass-list=<-loopback>", "--new-window", origin + "/"})
+}
+func startProfile(id string, args []string) error {
 	browser := browserPath()
 	if browser == "" {
 		return noPeer
@@ -75,11 +94,8 @@ func openWindow(id, origin, endpoint string) error {
 	if e != nil {
 		return e
 	}
-	cmd := exec.Command(browser, "--user-data-dir="+dir, "--no-first-run", "--no-default-browser-check",
-		"--incognito", "--disable-extensions", "--disable-sync", "--disable-background-mode", "--disable-background-networking",
-		"--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-		"--proxy-server=http://"+endpoint, "--proxy-bypass-list=<-loopback>", "--new-window", origin+"/")
+	common := []string{"--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--incognito", "--disable-extensions", "--disable-sync", "--disable-background-mode", "--disable-background-networking"}
+	cmd := exec.Command(browser, append(common, args...)...)
 	openSites.Lock()
 	if cmd.Start() != nil {
 		openSites.Unlock()

@@ -70,7 +70,7 @@ try {
     $license=Read-CakeDomainData 'LICENSE'
     if(!$license.StartsWith('MIT License')){throw 'Review upstream licensing.'}
     $utf=[Text.UTF8Encoding]::new($false)
-    [IO.File]::WriteAllText((Join-Path $root 'FlowRoute\Core\SiteLists.txt'),(($lines -join [char]10)+[char]10),$utf)
+    [IO.File]::WriteAllText((Join-Path $root 'NativeLink\internal\macproxy\SiteLists.txt'),(($lines -join [char]10)+[char]10),$utf)
     [IO.File]::WriteAllText((Join-Path $root 'Licenses\Domain-List-Community.txt'),("v2fly/domain-list-community`nhttps://github.com/v2fly/domain-list-community/tree/$revision`n`n"+$license),$utf)
     'Wrote '+($lines.Count-$groups.Count)+' selected domain entries.'
 }finally{

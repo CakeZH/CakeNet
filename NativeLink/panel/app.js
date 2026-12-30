@@ -7,7 +7,7 @@ function message(text){
  timer=setTimeout(()=>$('note').hidden=true,5600);
 }
 function end(text){
- alive=false;token='';sessionStorage.removeItem('session');$('status').className='badge';$('status').textContent='已关闭';
+ netUI.end();alive=false;token='';sessionStorage.removeItem('session');$('status').className='badge';$('status').textContent='已关闭';
  $('hint').textContent=text;$('devices').hidden=$('work').hidden=true;
  $('code').value='';$('web').close();$('orcaDialog').close();$('remote').replaceChildren();$('local').replaceChildren();$('note').hidden=true;
  document.querySelector('[data-act=quit]').hidden=true;
@@ -16,7 +16,7 @@ async function post(path,body){
  const res=await fetch(path,{method:'POST',cache:'no-store',redirect:'error',credentials:'omit',
   headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(body)});
  if(!res.ok){end('控制页已过期。请重新打开 CakeNet。');throw Error('控制页已失效')}
- const data=await res.json();if(!data.ok)throw Error('未完成，请检查设备状态和输入。');return data;
+ const data=await res.json();if(!data.ok)throw Error(data.error||'未完成，请检查设备状态和输入。');return data;
 }
 const run=(op,params={})=>post('/action',{op,self:state?.self,peer:state?.peer,...params});
 const label=(tag,text,cls)=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el};
@@ -40,6 +40,7 @@ function draw(s){
  state=s;
  const online=s.view.route==='direct',active=s.connecting;
  $('devices').hidden=false;
+  $('linkChoice').textContent=online?'已直连':active?'等待 Windows':s.paired?'已配对':'尚未配对';
  $('status').className='badge'+(online?' live':'');
  $('status').textContent=online?'已直连 · '+s.view.ms+' ms':active?'等待 Windows':s.paired?'已配对':'尚未配对';
  $('hint').textContent=online?'只开放你选定的服务。两台电脑可以同时访问对方共享的网页。':
@@ -142,6 +143,7 @@ async function start(){
      token=(await post('/session',{})).token;sessionStorage.setItem('session',token);
    }else token=sessionStorage.getItem('session');
    draw(await run('status'));
+   await netUI.start();
    setInterval(async()=>{if(!alive||busy||$('web').open||$('orcaDialog').open||document.hidden)return;
       busy=true;try{draw(await run('status'))}catch{end('请重新打开 CakeNet。')}finally{busy=false}
    },3000);

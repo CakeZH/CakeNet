@@ -65,13 +65,35 @@ try{
         $where=if($Stage){'out\candidate'}else{'dist'}
         $release=Join-Path (Split-Path $work -Parent) "$where\$version\macOS"
         $null=New-Item -ItemType Directory -Force -Path $release
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $macCores=@{
+            amd64=@('64','FEB840618E02B5DF981A920F19B00222C5FF939DFDE8E56AC2F7B2CF5A91E6DA','139EA095C50636B6A6E15A06D0370ADF1840A30BE0DFC0D9962E248AD095E2C3')
+            arm64=@('arm64-v8a','C3557DF4142391C5D10E9F05EF35BD7ED5EA0BB6E6D847EEB03EC350DB2F130D','382A6DA7BA6F36AE88BC2E44BC72D2CF2D22C5F8D18E5F7473BC8121B214AFAD')
+        }
         foreach($arch in 'arm64','amd64'){
+            $core=$macCores[$arch]
+            $name='Xray-macos-'+$core[0]+'.zip'
+            $archive=Join-Path $deps $name
+            if(!(Test-Path -LiteralPath $archive)){
+                curl.exe --fail --silent --show-error --location --max-time 360 --retry 2 --output $archive "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/$name"
+                if($LASTEXITCODE){throw 'Mac Xray package unavailable.'}
+            }
+            if((Get-FileHash -LiteralPath $archive).Hash -ne $core[1]){throw 'Mac Xray archive mismatch.'}
+            $tool=Join-Path $deps ('xray-'+$arch)
+            $bundle=[IO.Compression.ZipFile]::OpenRead($archive)
+            try{[IO.Compression.ZipFileExtensions]::ExtractToFile($bundle.GetEntry('xray'),$tool,$true)}
+            finally{$bundle.Dispose()}
+            if((Get-FileHash -LiteralPath $tool).Hash -ne $core[2]){throw 'Mac Xray executable mismatch.'}
             $env:GOOS='darwin'
             $env:GOARCH=$arch
             go vet -mod=readonly ./...
             if($LASTEXITCODE){throw 'Mac checks failed.'}
             $bin=Join-Path $deps ('CakeNet-mac-'+$arch)
-            go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' -o $bin .
+            $helper=Join-Path $deps ('network-'+$arch)
+            go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w' -o $helper ./cmd/netagent
+            if($LASTEXITCODE){throw 'Mac network agent build failed.'}
+            $digest=(Get-FileHash -LiteralPath $helper).Hash.ToLowerInvariant()
+            go build -mod=readonly -trimpath -buildvcs=false -ldflags "-s -w -X cakenet.local/link/internal/macproxy.agentHash=$digest" -o $bin .
             if($LASTEXITCODE){throw 'Mac host build failed.'}
             $metadata=go version -m $bin
             if($LASTEXITCODE -or ($metadata|Select-String -Pattern 'tailscale|tsnet|derp|wireguard')){throw 'Unexpected Mac dependencies.'}

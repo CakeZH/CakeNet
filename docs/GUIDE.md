@@ -1,6 +1,6 @@
-# CakeNet 0.12.0-preview.1 使用手册
+# CakeNet 0.13.0-preview.1 使用手册
 
-Windows 10 / 11 x64。解压后用普通账户运行 CakeNet.exe，界面需要系统的 Edge WebView2 运行时。程序包含 .NET、Xray 和独立的设备互联组件，开启代理时请求管理员权限。Windows 和 Mac 的直连预览均未经过开发者签名。
+这份手册适用于 Windows 10 / 11 x64。Mac 用户请参阅 [Mac 操作手册](MACOS.md)。解压后用普通账户运行 CakeNet.exe，界面需要系统的 Edge WebView2 运行时。程序包含 .NET、Xray 和独立的设备互联组件，开启代理时请求管理员权限。Windows 和 Mac 预览版均未经过开发者签名。
 
 原「流向」用户可直接升级，沿用已加密的节点、订阅、分组和规则。同一账户下先退出旧版。启动时不会自动开启代理或设备互联。
 

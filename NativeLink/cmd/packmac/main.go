@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"debug/macho"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -66,7 +67,7 @@ func bundleInfo(version string) ([]byte, error) {
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSLocalNetworkUsageDescription</key><string>CakeNet 需要通过你选择的本机地址与已配对的 Windows 直连，并访问你明确共享的内网站点。</string>
+<key>NSLocalNetworkUsageDescription</key><string>CakeNet 在你开启代理时使用临时网络接口，并可通过你选择的本机地址与已配对的 Windows 直连。</string>
 </dict>
 </plist>
 `, short, build))
@@ -242,7 +243,32 @@ func run(version, amd, arm, output string) error {
 		return e
 	}
 	files := []part{{exe, binary, 0755}, {plist, info, 0644}, {icon, ink, 0644}, {base + "Resources/Version.txt", []byte(version + "\n"), 0644}}
-	for _, file := range []string{"LICENSE", "Licenses/Embedded-Notices.txt", "docs/DIRECT.md", "docs/MACOS.md"} {
+	for _, arch := range []struct {
+		name, exe string
+		cpu       macho.Cpu
+	}{{"amd64", amd, macho.CpuAmd64}, {"arm64", arm, macho.CpuArm64}} {
+		for _, prefix := range []string{"xray-", "network-"} {
+			name := prefix + arch.name
+			code, e := read(filepath.Join(filepath.Dir(arch.exe), name), 128<<20)
+			if e != nil {
+				return e
+			}
+			f, e := macho.NewFile(bytes.NewReader(code))
+			if e != nil || f.Cpu != arch.cpu || f.Type != macho.TypeExec || f.Section("__text") == nil {
+				return bad
+			}
+			digest := sha256.Sum256(code)
+			host := a
+			if arch.cpu == macho.CpuArm64 {
+				host = b
+			}
+			if !bytes.Contains(host, []byte(hex.EncodeToString(digest[:]))) {
+				return bad
+			}
+			files = append(files, part{base + "Helpers/" + name, code, 0755})
+		}
+	}
+	for _, file := range []string{"LICENSE", "PRIVACY.md", "SECURITY.md", "Licenses/README.md", "Licenses/Xray-MPL-2.0.txt", "Licenses/Domain-List-Community.txt", "Licenses/Embedded-Notices.txt", "docs/DIRECT.md", "docs/MACOS.md"} {
 		d, e := read("../"+file, 2<<20)
 		if e != nil {
 			return e

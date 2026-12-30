@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cakenet.local/link/internal/macproxy"
 	"context"
 	"golang.org/x/sys/unix"
 	"io"
@@ -65,6 +66,21 @@ func run() error {
 	var once sync.Once
 	defer s.stop()
 	panel := &dashboard{host: ln.Addr().String(), process: s.process, quit: func() { once.Do(func() { close(done) }) }}
+	proxy, proxyErr := macproxy.NewMac(dir, openIP, func() { endWindow(checkWindowID) })
+	if proxyErr == nil {
+		defer proxy.Close()
+		panel.network = func(data []byte) map[string]any { return proxy.Handle(data, s.disconnect) }
+		panel.process = func(q request) (result, error) {
+			if (q.Op == "connect" || q.Op == "pair") && !proxy.AllowsLink() {
+				return result{"ok": false, "error": "请先关闭代理，或使用按需代理并允许设备直连。"}, nil
+			}
+			return s.process(q)
+		}
+	} else {
+		panel.network = func([]byte) map[string]any {
+			return map[string]any{"ok": false, "error": "节点库或内核不可用。请检查登录钥匙串与安装包，设备互联仍可使用。"}
+		}
+	}
 	if err := panel.loadAssets(); err != nil {
 		return err
 	}
@@ -100,7 +116,18 @@ func run() error {
 			opened()
 		}
 	}()
-	return menu(opened, panel.quit, func() <-chan struct{} {
+	stopProxy := func() {
+		if proxy != nil {
+			proxy.StopProxy()
+		}
+	}
+	phase := func() string {
+		if proxy == nil {
+			return "unavailable"
+		}
+		return proxy.Phase()
+	}
+	return menu(opened, panel.quit, stopProxy, phase, func() <-chan struct{} {
 		finished := make(chan struct{})
 		go func() {
 			defer close(finished)
@@ -136,6 +163,9 @@ func run() error {
 			panel.nonce, panel.token = "", ""
 			s.stop()
 			panel.mu.Unlock()
+			if proxy != nil {
+				proxy.Close()
+			}
 			finishProfiles()
 			os.Remove(sock)
 		}()
@@ -144,6 +174,9 @@ func run() error {
 }
 func main() {
 	log.SetOutput(io.Discard)
+	if len(os.Args) == 2 && (os.Args[1] == "--network-session" || os.Args[1] == "--network-job") {
+		os.Exit(macproxy.Worker(os.Args[1] == "--network-session"))
+	}
 	if run() != nil {
 		warn()
 	}

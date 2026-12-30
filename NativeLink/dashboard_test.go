@@ -10,6 +10,8 @@ import (
 func TestLocalDashboard(t *testing.T) {
 	calls := 0
 	d := &dashboard{host: "127.0.0.1:49721", process: func(q request) (result, error) { calls++; return result{"ok": true}, nil }}
+	networkCalls := 0
+	d.network = func([]byte) map[string]any { networkCalls++; return map[string]any{"ok": true} }
 	origin := "http://" + d.host
 	call := func(path, auth, from, host, ip, body string) (int, result) {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -54,6 +56,17 @@ func TestLocalDashboard(t *testing.T) {
 		if s, _ := call("/action", test[0], test[1], test[2], test[3], test[4]); s != 403 {
 			t.Fatal("unsafe request")
 		}
+	}
+	for _, test := range [][5]string{{nonce, origin, d.host, local, msg}, {token, "https://evil.example", d.host, local, msg}, {token, origin, d.host, "10.0.0.1", msg}, {token, origin, "localhost", local, msg}, {token, origin, d.host, local, strings.Repeat("a", (8<<20)+1)}} {
+		if code, _ := call("/network", test[0], test[1], test[2], test[3], test[4]); code != 403 {
+			t.Fatal("unprotected network action")
+		}
+	}
+	if networkCalls != 0 {
+		t.Fatal("unauthorized control call")
+	}
+	if code, _ := call("/network", token, origin, d.host, local, strings.Repeat("a", 12000)); code != 200 || networkCalls != 1 {
+		t.Fatal("authenticated node payload failed")
 	}
 	if calls != 0 {
 		t.Fatal("side effects")

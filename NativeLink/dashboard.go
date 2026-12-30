@@ -18,7 +18,7 @@ var files embed.FS
 
 func (d *dashboard) loadAssets() error {
 	d.assets = map[string][]byte{}
-	for p, name := range map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/cake.svg": "cake.svg"} {
+	for p, name := range map[string]string{"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/network.js": "network.js", "/network.css": "network.css", "/cedar.svg": "cedar.svg", "/clay.svg": "clay.svg", "/classic.svg": "classic.svg", "/cake.svg": "cake.svg"} {
 		data, err := files.ReadFile("panel/" + name)
 		if err != nil {
 			return err
@@ -35,6 +35,7 @@ type dashboard struct {
 	expiry       time.Time
 	assets       map[string][]byte
 	process      func(request) (result, error)
+	network      func([]byte) map[string]any
 	quit         func()
 }
 
@@ -68,7 +69,7 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			deny()
 			return
 		}
-		typ := map[string]string{"/": "text/html", "/app.js": "text/javascript", "/app.css": "text/css", "/cake.svg": "image/svg+xml"}[r.URL.Path]
+		typ := map[string]string{"/": "text/html", "/app.js": "text/javascript", "/network.js": "text/javascript", "/network.css": "text/css", "/app.css": "text/css", "/cedar.svg": "image/svg+xml", "/clay.svg": "image/svg+xml", "/classic.svg": "image/svg+xml", "/cake.svg": "image/svg+xml"}[r.URL.Path]
 		if typ == "" {
 			deny()
 			return
@@ -77,7 +78,11 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write(body)
 		return
 	}
-	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+d.host || r.Header.Get("Content-Type") != "application/json" || len(r.Header.Values("Authorization")) != 1 || r.ContentLength < 0 || r.ContentLength > 8192 {
+	limit := int64(8192)
+	if r.URL.Path == "/network" && d.network != nil {
+		limit = 8 << 20
+	}
+	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+d.host || r.Header.Get("Content-Type") != "application/json" || len(r.Header.Values("Authorization")) != 1 || r.ContentLength < 0 || r.ContentLength > limit {
 		deny()
 		return
 	}
@@ -89,6 +94,16 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.nonce = ""
 		d.token = rand.Text() + rand.Text()
 		json.NewEncoder(w).Encode(result{"ok": true, "token": d.token})
+		return
+	}
+	if r.URL.Path == "/network" && d.network != nil && auth(header, d.token) {
+		raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+		defer clear(raw)
+		if err != nil || int64(len(raw)) != r.ContentLength {
+			deny()
+			return
+		}
+		json.NewEncoder(w).Encode(d.network(raw))
 		return
 	}
 	if r.URL.Path != "/action" || !auth(header, d.token) {

@@ -52,7 +52,7 @@ try {
     # credentials cannot be picked up by a recursive archive or a loose wildcard.
     $notices=@('Domain-List-Community.txt','DotNet-Desktop.txt','DotNet-Notices.txt','DotNet.txt','Embedded-Notices.txt',
         'Lucide.txt','README.md','WebView2-Notices.txt','WebView2.txt','Wintun.txt','Xray-MPL-2.0.txt')
-    $documents=@('LICENSE','QUICKSTART.txt','PRIVACY.md','SECURITY.md','docs/GUIDE.md','docs/ENGLISH.md','docs/DIRECT.md')+
+    $documents=@('LICENSE','QUICKSTART.txt','PRIVACY.md','SECURITY.md','docs/GUIDE.md','docs/ENGLISH.md','docs/DIRECT.md','docs/MACOS.md')+
         @($notices|ForEach-Object {'Licenses/'+$_})
     foreach($relative in $documents){
         $source=Get-Item -LiteralPath (Join-Path $PSScriptRoot $relative)

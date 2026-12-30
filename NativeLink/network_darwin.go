@@ -2,6 +2,7 @@ package main
 
 import (
 	"cakenet.local/link/internal/link"
+	"cakenet.local/link/internal/macproxy"
 	"cakenet.local/link/internal/site"
 	"cakenet.local/link/internal/trust"
 	"context"
@@ -54,6 +55,15 @@ func routeTo(ip string, dns bool) (networkPath, error) {
 	}
 	dst := output("/sbin/route", "-n", "get", "-inet", ip)
 	base := output("/sbin/route", "-n", "get", "default")
+	// More specific physical LAN routes still work without an override.
+	// When our own split default covers a routed private service, require a
+	// second, interface-scoped lookup on the same uplink before binding.
+	physical := field(base, "interface")
+	if nicOK(physical) && field(dst, "interface") != physical && !strings.Contains(dst, "REJECT") && !strings.Contains(dst, "BLACKHOLE") {
+		if nic, err := net.InterfaceByName(physical); err == nil && macproxy.DeviceScope(physical, field(dst, "interface"), nic.Index) {
+			dst = output("/sbin/route", "-n", "get", "-inet", "-ifscope", physical, ip)
+		}
+	}
 	iface, gateway := field(dst, "interface"), field(base, "gateway")
 	if !nicOK(iface) || iface != field(base, "interface") || gateway == "" || !dns && gateway == ip || strings.Contains(dst, "REJECT") || strings.Contains(dst, "BLACKHOLE") {
 		return networkPath{}, noPeer
