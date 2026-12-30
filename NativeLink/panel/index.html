@@ -17,6 +17,7 @@
  <div class="foot"><span class="badge" id="asideState">正在连接…</span><button data-act="quit" class="text">退出 CakeNet</button></div>
 </aside>
 <main>
+<div class="line" id="offerNotice" hidden><span>Windows 想发送节点与订阅</span><button data-goto="link">查看请求</button></div>
 <div id="networkIssue" role="alert" hidden></div>
 <div class="line" id="job" role="status" hidden><span id="jobLabel"></span><progress id="progress"></progress><button data-do="cancel">取消</button></div>
 <div id="pending" hidden><p id="reviewText"></p><div class="line"><button data-do="keep">保留原列表</button><button class="solid" data-do="review">确认更新</button></div></div>
@@ -92,6 +93,14 @@
  </div>
 </section>
 <div id="work" hidden>
+<section id="libraryOffer" hidden aria-labelledby="offerTitle">
+ <div class="line"><h2 id="offerTitle">来自 Windows 的节点与订阅</h2><span class="badge" id="offerTime"></span></div>
+ <p id="offerCounts"></p>
+ <small id="offerFinger"></small>
+ <p role="status" id="offerResult"></p>
+ <div class="line" id="offerControls"><button id="offerDecline" data-act="libraryDecline">拒绝</button><button class="solid" id="offerAccept" data-act="libraryAccept">确认合并</button></div>
+ <button data-goto="nodes" id="offerList" hidden>查看节点</button>
+</section>
 <section>
  <div class="line"><h2>Windows 共享的网页</h2></div>
  <div id="remote"></div>
@@ -105,6 +114,7 @@
 <details id="services"><summary>Orca 与 SSH</summary><div id="extras"></div></details>
 </div>
 <details><summary>直连条件和使用方法</summary>
+ <p>两端使用 0.14 或更高版本时，在 Windows 的「设备互联」点「发送到 Mac」，再在此确认合并。只添加新节点和分组。已有节点及订阅设置保留，新订阅默认手动更新。</p>
  <p>先复制两台电脑的配对码并交给对方，核对指纹后分别连接。由 Windows 主动连接这台 Mac 的 TCP 48531 端口。只能在你有权使用的网络中操作。</p>
  <p>同一局域网通常可直接使用。跨网络需要 Windows 能直接到达 Mac。CakeNet 不自动修改路由器或系统防火墙，也没有中继。Windows 开代理时，请选「按需代理」并打开「设备直连」。</p>
  <p>只分享允许对方访问的网站。登录信息由网站处理。跳转到其他域名会被拦截。需要同时开启 Mac 代理时，请使用「按需代理」并允许设备直连。</p>
@@ -121,7 +131,7 @@
  <section><h2>应用图标</h2><div class="icons" id="icons"></div><small>更新控制页和标签页。访达中的应用固定使用墨白。</small></section>
  <section><div class="line"><h2>本机自检</h2><button data-do="inspect">开始检查</button></div><p>检查钥匙串对应的节点库、内核与系统代理。只检查这台 Mac，不更新订阅，不发送测试流量。</p><div id="report" role="status"></div></section>
  <section><h2>如何使用</h2><p>在节点与订阅添加节点并选用，再到网络连接开启代理。需要同时互联时，请用按需代理并允许设备直连。代理停用时，Mac 恢复原有网络设置。</p><small>关闭标签页会保留运行中的代理和共享。可从菜单栏重新打开、关闭代理或退出 CakeNet。</small></section>
- <small>CakeNet 0.13.0-preview.1 · Xray 26.12.22 · 不使用 Tailscale</small>
+ <small>CakeNet 0.14.0-preview.1 · Xray 26.12.22 · 不使用 Tailscale</small>
 </div>
 </main>
 <dialog id="web"><h2>共享一个内网站点</h2>

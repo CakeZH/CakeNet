@@ -22,7 +22,7 @@ function watchLink(){
     if(busy||dlg.open||document.hidden||meshUI.show){watchLink();return}
     const before=view.scrollTop;
     execute(async()=>{await loadMesh();render();view.scrollTop=before});
-  },p.self?.online?4500:2300);
+  },p.transfer?.phase==='waiting'||p.transfer?.phase==='sending'?1150:p.self?.online?4500:2300);
 }
 function directReady(){return !data.status.active||data.status.ready&&selective()&&scene().split.localLink}
 function meshTitle(){
@@ -68,6 +68,31 @@ function devicePair(p){
         ${btn('测延迟','activity','mesh-ping',n.key,'mini')}
       </div></div>`:''}</section>`;
 }
+function sendLibraryCard(p){
+  const mac=p.items[0],t=p.transfer;
+  if(!p.self?.online||!mac?.online||mac.platform!=='macOS'||!directReady())return '';
+  const lib=data.library,count=lib.items.length,feeds=lib.groups.filter(g=>g.subscription).length;
+  const empty=!count&&!lib.groups.length;
+  const messages={
+    waiting:`已发出请求 · 请在 Mac 确认合并（剩余 ${t?.seconds} 秒）`,
+    sending:'Mac 已确认，正在传送并校验…',
+    done:`Mac 已合并 · 新增 ${t?.added} 个节点、${t?.newGroups} 个分组、${t?.newFeeds} 个订阅`,
+    cancelled:'已取消发送。',declined:'Mac 已拒绝，未发送凭据。',expired:'请求已过期，请重新发送。',
+    unsupported:'Mac 暂时无法接收，请确认两端均为 0.14 或更高版本，并检查 Mac 节点库。',
+    busy:'请等待 Mac 完成当前任务或处理待确认的订阅更新。',
+    invalid:'Mac 无法校验节点库。请检查节点和订阅，原库已保留。',
+    conflict:'两端同一分组的代理链存在冲突。请在两台电脑上核对前置和落地节点。',
+    failed:'Mac 未能保存，请检查钥匙串权限和磁盘空间。',
+    unconfirmed:'没有收到完成回执。请查看 Mac 的节点列表，重复发送会跳过相同节点。',
+    interrupted:'传送中断。请检查两端的直连状态后重试。'
+  };
+  const hint=empty?'先在「节点与订阅」添加节点。':`${count} 个节点 · ${feeds} 个订阅 · 仅本次发送`;
+  const ctl=t?.phase==='waiting'?btn('取消发送','x','mesh-library-cancel',t.id,'mini'):
+    t?.phase==='sending'?tag('传送中','blue'):btn('发送到 Mac','arrow-right','mesh-library-send',mac.key,'mini',empty||data.status.feeds?.active);
+  return `<section class="card library-send"><div class="between"><div class="grow"><h2>节点与订阅</h2>
+    <p role="status">${esc(messages[t?.phase]||hint)}</p>
+    ${t?.phase==='waiting'?`<small>Windows 指纹　<code>${esc(p.self.ip)}</code></small>`:''}</div>${ctl}</div></section>`;
+}
 function siteList(p,local){
   const items=(local?p.localSites:p.remoteSites)||[];
   const enabled=!!p.self?.online&&directReady();
@@ -91,7 +116,7 @@ function meshPage(){
     if(p?.running)body+=btn('断开设备互联','unlink','mesh-pause',p.session,'mini')+orcaPanel(p)+macPanel(p)+(p.ssh?.active?sshPanel(p):'');
   }else{
     body=p.state==='running'&&p.items.length?devicePair(p):p.state==='pair'?pairCard(p):pairWelcome(p);
-    if(p.state==='running'&&p.connecting)body+=siteList(p,false)+siteList(p,true);
+    if(p.state==='running'&&p.connecting)body+=sendLibraryCard(p)+siteList(p,false)+siteList(p,true);
     body+=orcaPanel(p)+macPanel(p)+sshPanel(p);
     if(selective()&&(!s.active||!scene().split.localLink))body+=linkRouteCard(true);
   }
@@ -100,6 +125,7 @@ function meshPage(){
 function meshHelp(){
  modal('两台电脑怎么连接',`<div class="stack direct-info">
     <h3>先配对</h3><p>在 Mac 上打开 CakeNet，把两台电脑的配对码通过可信渠道交给对方。确认两边显示的设备指纹一致，再分别连接。</p>
+    <h3>发送节点与订阅</h3><p>两端都升级到 0.14 后，直连时点「发送到 Mac」，核对指纹。Mac 须在两分钟内确认合并。仅发送当前节点库，旧版 JSON 文件、代理规则和个人账号留在本机。</p>
     <h3>共享一个站点</h3><p>在能正常访问内网的一侧点「添加网站」，输入网站地址。另一边直接点「打开网页」，用自己的账号登录。不会交换浏览器已有的登录状态。</p>
     <h3>一直在等待直连</h3><p>Windows 需要能访问 Mac 的 TCP 48531 端口。两边都无法接受外部连接时可能连不上。不会自动修改防火墙、路由器或使用中继。</p>
     ${tip('使用按需代理时请开启「设备直连」。全部代理会暂停互联，其他应用继续遵循各自的分流规则。','','shield-check')}
@@ -171,6 +197,8 @@ async function meshGo(action,key,button){
   if(action==='refresh'){await refresh();toast('已刷新设备状态');return}
   const p=meshUI.page;
   if(!p)throw Error('请刷新设备状态。');
+  if(action==='library-send')return meshApply(action,{key});
+  if(action==='library-cancel')return meshApply(action,{id:key});
   if(action==='mac-start'){
     const n=p.items.find(d=>d.key===key&&d.platform==='macOS'&&d.routed&&d.online);
     if(!n||p.mac||!p.canMac)throw Error('请先在 Mac 端允许登录。');

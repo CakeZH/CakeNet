@@ -175,3 +175,13 @@ textarea{resize:vertical;border:1px solid var(--edge);background:var(--bg);font:
 @supports (-webkit-text-security:disc){#links:not(.plain){color:var(--sub);text-shadow:none}}
 #links::placeholder{color:var(--sub);text-shadow:none;-webkit-text-security:none}
 #links:not(.plain)::selection{color:transparent;background:var(--edge)}
+
+#offerNotice{border:1px solid var(--edge);background:var(--tint);color:var(--yes);padding:10px 15px;margin-bottom:20px;border-radius:13px;font-weight:600}
+main:has([data-panel="link"]:not([hidden])) #offerNotice{display:none}
+#libraryOffer{border-color:var(--focus)}
+#offerCounts{font-weight:600;color:var(--ink)}
+#offerTime{font-variant-numeric:tabular-nums}
+#offerFinger{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+#offerControls{justify-content:flex-end;gap:10px;margin-top:16px}
+#offerList{margin-top:10px}
+@media(max-width:460px){#offerControls{justify-content:space-between}#offerNotice{padding:10px 12px}}

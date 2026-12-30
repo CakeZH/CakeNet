@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cakenet.local/link/internal/librarysync"
 	"cakenet.local/link/internal/link"
 	"cakenet.local/link/internal/site"
 	"cakenet.local/link/internal/trust"
@@ -66,6 +67,19 @@ func (m *service) paths(q request) (link.Paths, *lease, error) {
 }
 func (m *service) platform(q request) (result, error) {
 	switch q.Op {
+	case "librarySend":
+		if !q.Enable || m.listen || m.transfer == nil || q.Library == nil || !q.Library.Valid() {
+			return nil, noPeer
+		}
+		source, l, e := broker(q.Broker, librarysync.Lifetime+librarysync.Processing+10*time.Second)
+		if e != nil {
+			return nil, e
+		}
+		if !m.transfer.Send(l.ctx, *q.Library, m.node.OpenLibrary, source, l.close) {
+			l.close()
+			return nil, noPeer
+		}
+		return result{"ok": true}, nil
 	case "webBind":
 		if m.entries[q.ID] == nil || !bindBrowser(q.ID, q.Pid, q.Birth) {
 			return nil, noPeer

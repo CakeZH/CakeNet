@@ -230,7 +230,7 @@ func (c *Controller) editGroup(q action) obj {
 func (c *Controller) auto(now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.job != "" || c.pending != nil || c.state != "off" {
+	if c.closed || c.importCancel != nil || c.job != "" || c.pending != nil || c.state != "off" {
 		return
 	}
 	var ids []string

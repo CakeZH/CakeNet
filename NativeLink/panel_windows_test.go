@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"cakenet.local/link/internal/librarysync"
 	"cakenet.local/link/internal/link"
 	"cakenet.local/link/internal/macproxy"
 	"cakenet.local/link/internal/site"
@@ -92,6 +94,8 @@ func TestPanelBrowser(t *testing.T) {
 		t.Fatal(e)
 	}
 	const ip = "192.168.11.50"
+	var offered bool
+	m.importer = power
 	panel.process = func(q request) (result, error) {
 		if (q.Op == "connect" || q.Op == "pair") && !power.AllowsLink() {
 			return nil, noPeer
@@ -102,6 +106,7 @@ func TestPanelBrowser(t *testing.T) {
 		case "status":
 			r := m.status()
 			r["interfaces"] = []string{ip}
+			r["remoteFinger"] = "112233 445566 778899 AABBCC"
 			return r, nil
 		case "connect":
 			if !m.cfg.match(q) || m.node != nil {
@@ -112,6 +117,8 @@ func TestPanelBrowser(t *testing.T) {
 				return nil, e
 			}
 			m.node = n
+			m.listen = true
+			m.initTransfer(n)
 			pair, err := net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
 				return nil, err
@@ -134,6 +141,10 @@ func TestPanelBrowser(t *testing.T) {
 					return nil, noPeer
 				}
 				time.Sleep(10 * time.Millisecond)
+			}
+			if !offered {
+				offered = true
+				go panelOffers(t.Context(), other)
 			}
 			return result{"ok": true}, nil
 		case "resolve", "webStart", "resolver":
@@ -183,5 +194,47 @@ func TestPanelBrowser(t *testing.T) {
 	}
 	if m.cfg.paired() || m.node != nil || len(m.grants) > 0 || len(m.entries) > 0 {
 		t.Fatal("expected explicit unpair and cleanup")
+	}
+}
+
+// Offer twice on a fixture connection so the browser can first decline,
+// then approve a new request with a different one-use ID. No test API.
+func panelOffers(ctx context.Context, other *link.Node) {
+
+	const a, b = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	groups := []result{{"id": a, "name": "Windows 订阅 1", "url": "https://demo.example.test/transfer-private"}, {"id": b, "name": "Windows 订阅 2", "url": "https://demo.example.test/transfer-private-2"}}
+	var nodes []result
+	for i := 1; i <= 171; i++ {
+		nodes = append(nodes, result{"id": fmt.Sprintf("%032x", i), "group": []string{a, b}[i%2], "name": fmt.Sprintf("Windows 节点 %03d", i), "favorite": i == 1, "spec": result{"protocol": "socks", "host": "transfer.example.test", "port": 1080 + i, "user": "fixture", "secret": "test-transfer-credential"}})
+	}
+	packet, err := json.Marshal(result{"version": 1, "groups": groups, "nodes": nodes})
+	if err != nil {
+		return
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		send := new(librarysync.Session)
+		finished := make(chan struct{})
+		ok := send.Send(ctx, librarysync.Info{Nodes: len(nodes), Groups: 2, Feeds: 2, Size: len(packet)}, other.OpenLibrary, func(ctx context.Context) (net.Conn, error) {
+			a, b := net.Pipe()
+			go func() { defer b.Close(); b.Write(packet) }()
+			return a, nil
+		}, func() { close(finished) })
+		if !ok {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			send.Close()
+			return
+		case <-finished:
+		}
+		if send.Status().Phase != "declined" {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(650 * time.Millisecond):
+		}
 	}
 }

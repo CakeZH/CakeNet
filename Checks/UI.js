@@ -23,7 +23,7 @@ try{
   assert("only one power switch and no old mode controls",$$('[role=switch]').length===1&&!$('[data-go="system"],[data-go="device-info"],[data-go="launch"]'));
   assert("CakeNet name and icon on the sidebar",document.title==='CakeNet'&&$('.logo strong').textContent==='CakeNet'&&$('.logo img').naturalWidth>0);
   const original=clone();
-  assert("current preview version shown without build metadata",data.version==='0.13.0-preview.1');
+  assert("current preview version shown without build metadata",data.version==='0.14.0-preview.1');
   assert('first run offers three empty-profile entry points without forcing sign-in',$$('[data-go=begin]').length===3&&view.innerText.includes('不附带节点')&&view.innerText.includes('设备互联'));
   data.deviceBlock=null;data.otherVpn=false;render();await layout('fresh start');await shot('welcome');
   await click('guide');assert('plain language guide',dlg.open&&dlg.textContent.includes('选一个节点'));dlg.close();
@@ -42,6 +42,27 @@ try{
   assert('no external account or relay controls',!view.innerText.includes('Tailscale')&&!$('[data-go=mesh-auth]')&&!$('[data-go=mesh-source]'));
   await click('mesh-ping');assert('direct connection latency',view.innerText.includes('已直连 · 18 ms'));
   $('#toast').hidden=true;await shot('mesh');
+  {
+    const keep=meshUI.page,lib=data.library;
+    assert('empty library cannot be sent',$('[data-go=mesh-library-send]')?.disabled);
+    data.library={...lib,items:Array.from({length:171},()=>({})),groups:[{subscription:true},{subscription:true}]};
+    render();await layout('ready to send to Mac');
+    assert('send is local and targeted',!$('[data-go=mesh-library-send]').disabled&&$('.library-send').innerText.includes('171 个节点')&&$('.library-send').innerText.includes('2 个订阅'));
+    await shot('send');
+    const t={phase:'waiting',seconds:119,id:'LOCALREQUEST'};
+    meshUI.page={...keep,transfer:t};render();await layout('transfer waiting');
+    assert('Windows fingerprint is visible for this offer',view.innerText.includes(keep.self.ip));
+    assert('cancel targets one offer',$('[data-go=mesh-library-cancel]')?.dataset.id===t.id&&!$('[data-go=mesh-library-send]'));
+    meshUI.page={...keep,transfer:{...t,phase:'sending'}};render();
+    assert('cannot submit twice while sending',!$('[data-go=mesh-library-cancel]')&&!$('[data-go=mesh-library-send]'));
+    meshUI.page={...keep,transfer:{...t,phase:'done',added:170,newGroups:2,newFeeds:1}};render();
+    assert('only acknowledged totals shown',$('.library-send').innerText.includes('新增 170 个节点'));
+    meshUI.page={...keep,transfer:{...t,phase:'unconfirmed'}};render();
+    assert('lost ack does not claim success',$('.library-send').innerText.includes('没有收到完成回执'));
+    meshUI.page={...keep,self:{...keep.self,online:false}};render();
+    assert('no sending to offline peers',!$('[data-go=mesh-library-send]'));
+    meshUI.page=keep;data.library=lib;render();
+  }
   await click('mesh-help');assert('pairing and reachability guidance',dlg.open&&dlg.innerText.includes('指纹')&&dlg.innerText.includes('48531'));dlg.close();await idle();
   await click('mesh-manage');await layout('pair management');
   assert('show both fingerprints only in management',dlg.innerText.includes('974003')&&dlg.innerText.includes('FA8292')&&!!$('[data-go=mesh-forget]'));dlg.close();await idle();

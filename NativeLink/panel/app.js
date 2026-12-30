@@ -8,6 +8,7 @@ function message(text){
 }
 function end(text){
  netUI.end();alive=false;token='';sessionStorage.removeItem('session');$('status').className='badge';$('status').textContent='已关闭';
+ $('offerNotice').hidden=$('libraryOffer').hidden=true;
  $('hint').textContent=text;$('devices').hidden=$('work').hidden=true;
  $('code').value='';$('web').close();$('orcaDialog').close();$('remote').replaceChildren();$('local').replaceChildren();$('note').hidden=true;
  document.querySelector('[data-act=quit]').hidden=true;
@@ -34,6 +35,33 @@ function drawSites(which,online){
 }
 function extra(text,caption,op,disabled=false){
  const row=label('div','','line');row.append(label('p',text),button(caption,op,'',disabled));$('extras').append(row);
+}
+function drawOffer(s,online){
+ const t=s.transfer,box=$('libraryOffer');
+ const waiting=!!(t&&online&&t.phase==='waiting'&&t.seconds>0);
+ $('offerNotice').hidden=!waiting;
+ box.hidden=!t;
+ if(!t)return;
+ const lines={
+  waiting:'仅添加新记录，不覆盖已有节点，不切换当前连接。含节点密码和完整订阅网址。请核对发送方指纹。',
+  receiving:'正在接收并离线校验，完成后会加密保存在这台 Mac。',
+  declining:'正在拒绝…',declined:'已拒绝此次传送。',expired:'请求已过期，请在 Windows 重新发送。',
+  busy:'暂时无法合并。请完成当前任务或处理待确认的订阅更新后重试。',
+  failed:'无法保存。请检查钥匙串权限和磁盘空间，原有节点库已保留。',
+  invalid:'节点库未通过检查。请检查节点、订阅或可用容量，原有节点库已保留。',
+  conflict:'同一分组的代理链存在冲突。请在两台电脑上核对前置和落地节点，本次未合并。',
+  interrupted:'发送方已取消或连接中断，本次未合并。',
+  done:'已合并 · 新增 '+t.added+' 个节点、'+t.newGroups+' 个分组、'+t.newFeeds+' 个订阅。相同节点已跳过。'
+ };
+ $('offerTitle').textContent=t.phase==='done'?'已接收 Windows 节点与订阅':'来自 Windows 的节点与订阅';
+ $('offerCounts').textContent=t.nodes+' 个节点 · '+t.groups+' 个分组 · '+t.feeds+' 个订阅';
+ $('offerCounts').hidden=!waiting;
+ $('offerTime').hidden=!waiting;$('offerTime').textContent='剩余 '+t.seconds+' 秒';
+ $('offerFinger').hidden=!waiting;$('offerFinger').textContent='Windows 指纹  '+s.remoteFinger;
+ $('offerResult').textContent=t.phase==='waiting'&&!waiting?'正在确认请求状态…':lines[t.phase]||'请重新发送。';
+ $('offerControls').hidden=!waiting;
+ $('offerAccept').dataset.id=$('offerDecline').dataset.id=t.id;
+ $('offerList').hidden=t.phase!=='done';
 }
 function draw(s){
  if(state?.paired!==s.paired||state?.view.route!==s.view.route)managing=false;
@@ -62,6 +90,7 @@ function draw(s){
  for(const act of ['card','pair'])document.querySelector('[data-act='+act+']').disabled=!nic.value;
  $('toggle').textContent=active?'断开互联':'开始直连';$('toggle').disabled=!active&&!nic.value;
  $('work').hidden=!active;$('add').disabled=!online||s.view.local.filter(x=>x.kind==='web').length>=8;
+ drawOffer(s,online);
  drawSites('remote',online);drawSites('local',online);
  $('extras').replaceChildren();
  const orca=!!s.orca?.active,ssh=s.sshListening,mac=s.view.local.some(x=>x.kind==='mac');
@@ -72,6 +101,13 @@ function draw(s){
 async function act(key,id){
  const address=$('nic').value;
  switch(key){
+ case 'libraryAccept':case 'libraryDecline':{
+   const t=state.transfer;
+   if(!t||t.id!==id||t.phase!=='waiting'||state.view.route!=='direct')throw Error('请求已变化，请重新核对。');
+   const accept=key==='libraryAccept';
+   if(accept&&!confirm('确认接收来自这台 Windows 的节点与订阅？\n'+state.remoteFinger+'\n\n'+t.nodes+' 个节点、'+t.groups+' 个分组、'+t.feeds+' 个订阅。新订阅默认手动更新，合并后不影响当前连接。'))return;
+   try{await run(key,{id,enable:accept})}catch{throw Error('请求已失效，请让 Windows 重新发送。')}
+   break}
  case 'manage':managing=!managing;draw(state);return;
  case 'quit':
    if(!confirm('退出 CakeNet 并结束全部连接和共享？'))return;

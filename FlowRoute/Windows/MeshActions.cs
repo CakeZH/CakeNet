@@ -38,7 +38,7 @@ internal sealed partial class Desktop
         if(action=="clear"){mesh?.Clear();return null;}
         void CheckMode()
         {
-            if(action is "read" or "pause" or "forget" or "ssh-stop" or "mac-stop" or "orca-stop" or "web-stop" or "web-close")return;
+            if(action is "read" or "pause" or "forget" or "ssh-stop" or "mac-stop" or "orca-stop" or "web-stop" or "web-close" or "library-cancel")return;
             if(app.Opening||app.Held)throw new InvalidOperationException("请先等待网络保护恢复。");
             if(action is "prepare" or "card" or "pair" or "address" or "ssh-save" or "ssh-forget" or "ssh-original" or "ssh-pin" or "ssh-lookup")return;
             if(!app.MayConnect)throw new InvalidOperationException("当前代理不允许设备直连。请使用「按需代理」并开启「设备直连」，或在关闭代理时使用。");
@@ -48,7 +48,7 @@ internal sealed partial class Desktop
         string key=Field("key");
         if(key.Length>48)throw new InvalidOperationException("请刷新设备列表。");
         if(action!="read"&&action!="ping")await Task.Yield();
-        if(action is "prepare" or "connect" or "pause" or "pair" or "card" or "address" or "forget" or "web-stop" or "web-close")
+        if(action is "prepare" or "connect" or "pause" or "pair" or "card" or "address" or "forget" or "web-stop" or "web-close" or "library-cancel")
             if(!Devices.Matches(key))throw new InvalidOperationException("设备页面已更新，请刷新后重试。");
         bool Confirm(string title,string text)=>MessageBox.Show(this,text,"CakeNet  ·  "+title,MessageBoxButton.OKCancel,
             MessageBoxImage.Warning,MessageBoxResult.Cancel)==MessageBoxResult.OK;
@@ -87,6 +87,27 @@ internal sealed partial class Desktop
                 case "pause":
                     if(app.Link.Connecting&&!Confirm("断开设备互联","网页、Orca、SSH 和 Mac 会话都会停止。代理继续按原规则运行。"))return null;
                     CloseSites();await app.Link.Close();return await Links();
+                case "library-send":
+                {
+                    var mac=await Devices.Verify(key);
+                    var book=app.Library.Book;
+                    if(mac.Platform!="macOS"||!mac.Online||app.Updating)throw new InvalidOperationException("请先完成订阅更新并连接已配对的 Mac。");
+                    if(book.Items.Count+book.Groups.Count==0)throw new InvalidOperationException("请先添加节点或订阅。");
+                    string overview=$"{book.Items.Count} 个节点 · {book.Groups.Count} 个分组 · {book.Groups.Count(g=>g.Url!="")} 个订阅";
+                    if(!Confirm("发送节点与订阅到 Mac",
+                        "请对照 Mac 的本机指纹\n"+MeshSnapshot.Finger(mac.DeviceId)+"\n\n"+overview+
+                        "\n\n包含节点密码、订阅完整网址、代理链、收藏和别名。旧版 JSON 文件不传送。请确认这是你信任且获准使用这些凭据的 Mac。"+
+                        "\n\n对方须在 2 分钟内确认。合并后会独立保存，撤销配对不会删除对方已收到的凭据。"))return null;
+                    var verified=await Devices.Verify(key);
+                    CheckMode();
+                    if(verified!=mac||app.Updating||!ReferenceEquals(book,app.Library.Book))
+                        throw new InvalidOperationException("节点库或设备已变化，请重新发送。");
+                    await app.Link.SendLibrary(mac,book);
+                    return await Links();
+                }
+                case "library-cancel":
+                    await app.Link.CancelLibrary(Field("id"));
+                    return await Links();
                 case "web-start":
                 {
                     var mac=await Devices.Verify(key);

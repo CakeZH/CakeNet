@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"cakenet.local/link/internal/librarysync"
 	"cakenet.local/link/internal/link"
 	"cakenet.local/link/internal/site"
 	"cakenet.local/link/internal/trust"
@@ -24,8 +25,11 @@ type request struct {
 	Birth                                                                       int64
 	Pid                                                                         uint32
 	Enable                                                                      bool
+	Library                                                                     *librarysync.Info `json:"library,omitempty"`
 }
 type service struct {
+	importer librarysync.Importer
+	transfer *librarysync.Session
 	approval pathApproval
 	dir      string
 	cfg      settings
@@ -91,8 +95,15 @@ func (m *service) connect(q request) error {
 	}
 	m.route = lease
 	m.node = node
+	m.initTransfer(node)
 	m.network = node.Network(paths)
 	return nil
+}
+func (m *service) initTransfer(node *link.Node) {
+	m.transfer = &librarysync.Session{}
+	if m.listen && m.importer != nil {
+		node.ReceiveLibrary(m.transfer.Handler(trust.Fingerprint(m.cfg.Peer), m.importer))
+	}
 }
 func (m *service) stop() {
 	m.disconnect()
@@ -101,6 +112,8 @@ func (m *service) stop() {
 	m.active = false
 }
 func (m *service) disconnect() {
+	m.transfer.Close()
+	m.transfer = nil
 	m.approval = pathApproval{}
 	for id, e := range m.entries {
 		e.Close()
@@ -234,6 +247,9 @@ func (m *service) status() result {
 		"peer": trust.Fingerprint(peer), "remoteFinger": trust.Display(peer), "address": m.cfg.Endpoint,
 		"connecting": m.node != nil, "view": v, "windows": windows,
 		"macWaiting": m.mac != nil && m.mac.ctx.Err() == nil && v.Route == "", "sshListening": m.sshEntry != nil && m.sshEntry.ctx.Err() == nil}
+	if progress := m.transfer.Status(); progress != nil {
+		r["transfer"] = progress
+	}
 	if m.listen {
 		r["interfaces"] = lans()
 	}
@@ -312,6 +328,11 @@ func (m *service) process(q request) (result, error) {
 		}
 		m.cfg = next
 		return ok, nil
+	case "libraryCancel":
+		if m.listen || !m.cfg.match(q) || !m.transfer.Cancel(q.ID) {
+			return nil, noPeer
+		}
+		return ok, nil
 	case "webClose":
 		if e := m.entries[q.ID]; e != nil {
 			e.Close()
@@ -360,6 +381,11 @@ func (m *service) process(q request) (result, error) {
 		return nil, noPeer
 	}
 	switch q.Op {
+	case "libraryAccept", "libraryDecline":
+		if !m.listen || m.importer == nil || q.Op == "libraryAccept" && !q.Enable || !m.transfer.Decide(q.ID, q.Op == "libraryAccept") {
+			return nil, noPeer
+		}
+		return ok, nil
 	case "webOpen":
 		return m.openPage(q.ID, func(c net.Conn) bool { return browserClient(q.ID, c) })
 	case "ping":

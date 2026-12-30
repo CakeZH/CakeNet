@@ -68,6 +68,7 @@ func run() error {
 	panel := &dashboard{host: ln.Addr().String(), process: s.process, quit: func() { once.Do(func() { close(done) }) }}
 	proxy, proxyErr := macproxy.NewMac(dir, openIP, func() { endWindow(checkWindowID) })
 	if proxyErr == nil {
+		s.importer = proxy
 		defer proxy.Close()
 		panel.network = func(data []byte) map[string]any { return proxy.Handle(data, s.disconnect) }
 		panel.process = func(q request) (result, error) {

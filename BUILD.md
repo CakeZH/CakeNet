@@ -1,4 +1,4 @@
-# CakeNet 0.13.0-preview.1 开发与验证
+# CakeNet 0.14.0-preview.1 开发与验证
 
 Windows x64，[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 10.0.405（global.json 允许同功能带的新补丁），Microsoft Edge WebView2 运行时。首次构建需要 NuGet、GitHub、Go 官方下载与模块代理。构建脚本只在工作区解压 Go 1.27.5，不修改系统 PATH。程序自包含发布，固定的 Xray 归档、内核和 Wintun 二进制会校验散列并复核 Wintun 签名。
 
@@ -39,7 +39,7 @@ try {
 
 - 在已配置兼容 C 编译器的环境中，可从 `NativeLink` 运行 [Go 数据竞争检测](https://go.dev/doc/articles/race_detector)命令 `go test -mod=readonly -race -shuffle=on -count=8 -timeout=290s ./...`。运行时需启用 cgo。正式构建仍使用纯 Go，不包含测试工具。
 - 在 Mac 从 `NativeLink` 运行 `go test -mod=readonly -count=1 ./...` 会额外检查当前进程的真实路径、回环连接归属和系统签名检查。仅交叉编译时，这些系统行为不算通过真机验证。
-- `--ssh-cross` 启动专用 Go 测试子进程，核对管道所有者、独立互联、SSH 和内网页面，在有无回环 Xray 的情况下分别验证。不会创建系统 TUN、安装过滤规则或连接实际内网。仅在本机明确允许时运行可选的 `--read-local` 与 `--read-orca` 等读取本机状态的测试。
+- `--ssh-cross` 启动专用 Go 测试子进程，核对管道所有者、独立互联、SSH 和内网页面，在有无回环 Xray 的情况下分别验证。测试父进程还通过真实的本机进程管道发送 171 个模拟节点和两个订阅。接收端重复合并，检查计数、别名、收藏、代理链、界面脱敏及通道释放。不会创建系统 TUN、安装过滤规则或连接实际内网。仅在本机明确允许时运行可选的 `--read-local` 与 `--read-orca` 等读取本机状态的测试。
 - Release 版本把桌面程序的源码目录映射为固定的 `/_/FlowRoute`，Go 使用 `-trimpath`。制作公开版本前应独立复核依赖、签名、许可、包内容和校验值。Windows 未签名，Mac 未经 Apple Developer ID 签名与公证。
 
 ## Mac 代理边界与检查
@@ -77,7 +77,9 @@ try {
 
 - `NativeLink` 负责设备身份、单对单 TLS 1.3、服务授权和通道。只使用 Go 标准库的 [crypto/tls](https://pkg.go.dev/crypto/tls#Config) 与 [crypto/x509](https://pkg.go.dev/crypto/x509) 验证证书。双方交换公钥证书，分别固定叶证书并要求对端证明持有匹配私钥。设备握手要求指定 ALPN 和双方证书链验证。Windows 使用 DPAPI，Mac 使用登录钥匙串。私钥不会进入配对码或交给页面。
 - Windows 主动连接一个确认过的 IPv4 和 TCP 48531。Mac 在选定物理网络的私有地址接收。无设备目录、第三方登录、NAT 映射或备用中继。掉线采用带随机抖动的退避重试。连接恢复后重新认证并读取服务目录。网络层不会重发已经提交的登录请求。
-- 每条业务流只能按随机服务标识请求一个本地预先批准的处理器。私网目标仅由提供端决定。撤销、超时和退出会终止相应处理器。传输层采用 smux v2，限制并发、缓冲和控制帧大小。网页、Orca 和 SSH 各自使用独立的数据流。
+- 网站、Orca 和 SSH 必须按随机服务标识请求本地预先批准的处理器。私网目标仅由提供端决定。撤销、超时和退出会终止相应处理器。传输层采用 smux v2，限制并发、缓冲和控制帧大小。网页、Orca 和 SSH 各自使用独立的数据流。
+- 0.14 的节点传送使用独立的 `library-1` 请求，旧版可拒绝它并继续原有业务。仅 Windows 能发起，Mac 不能通过设备连接主动读取 Windows 节点库。每次请求只绑定当前双向认证连接里的一条流，使用独立的本机确认标识。Windows 应用和子进程互验命名管道的进程身份。控制请求只携带管道票据与计数，Mac 确认后才读取节点数据。
+- 传送协议见 `NativeLink/internal/librarysync`。先发四个大端 32 位整数，依次表示节点数、分组数、订阅数和字节数。接收方同意后传递限长的版本化 JSON。接收方校验字段、引用、合并结果和新增节点的离线配置。最后一次往返确认发送方仍在线，再原子写入加密节点库。成功回执携带新增计数。断线不重放，未收到最终回执时不能据此推断对方未保存。
 - Windows 私网连接经过父进程拥有的管道，双向检查 PID。桌面侧独占源端口，固定物理网卡、源地址、批准的内网 IPv4 和端口。仅在按需代理显式打开设备直连后，保护进程才注册临时设备、站点、SSH 和单次内网 DNS 的受限许可。严格模式不允许此类请求，保留完整的 IPv4、IPv6 和 DNS 阻止策略。动态许可与启动网络比对，设备和 SSH 租约各 15 秒，内网 DNS 不可续期且最长 5 秒。
 - 普通解析走原有策略。经明确同意的单一主机名可以向选定内网 DNS 查询。混合结果或多个不同地址需要手工确认。对外提供的网页服务只拨号到固定私网终点。HTTP 检查请求格式和 Host。HTTPS 检查 CONNECT 目标和 ClientHello 的主机名，浏览器与原站直接完成 TLS 握手。它只限制目的主机和端口，不能检查加密后的 URL 路径。请复核[浏览器代理规则](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md)和[直连风险](docs/DIRECT.md)。
 - Mac 通过 AppKit 菜单栏控制。浏览器控制页只监听随机本机端口，限制 Host、Origin、单次凭据、会话、请求长度、内容类型和动作。仅在控制页明确授权后才开启设备监听或共享。网页使用单独的临时 Chromium 窗口。系统登录和 Orca 仍由原应用授权。Windows 站点窗口不提供原生消息桥接。

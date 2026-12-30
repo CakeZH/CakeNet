@@ -4,23 +4,24 @@
 
 <p align="center">按应用和网站分流，让自己的两台电脑互访获准的内网页面。</p>
 <p align="center"><b>Windows x64 与 macOS</b>　·　中文界面　·　开发预览版　·　源码可见</p>
-<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/CakeNet-0.13.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/CakeNet-0.13.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1">预览版说明与校验值</a></p>
+<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.14.0-preview.1">预览版说明与校验值</a></p>
 <p align="center"><a href="docs/MACOS.md">Mac 安装</a>　·　<a href="docs/GUIDE.md">Windows 手册</a>　·　<a href="docs/DIRECT.md">两台电脑配对</a>　·　<a href="PRIVACY.md">数据与联网</a>　·　<a href="docs/ENGLISH.md">English</a></p>
 
 ![CakeNet 分流规则，两列开关分别选择应用和网站](docs/images/rules.png)
 
 Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代理、按应用和网站分流。在两台电脑上还可单独启用互联。**程序不提供代理服务器、免费节点、订阅或共享账号。** 截图使用演示数据。
 
-> **v0.13.0-preview.1** 首次加入 Mac 全机代理。Mac 通用包面向 macOS 13 及以上，在 Windows 交叉构建，尚未经过 Apple Developer ID 签名、公证或 Mac 真机验收。请先在非关键环境试用。保留 [0.12 互联版](https://github.com/CakeZH/CakeNet/releases/tag/v0.12.0-preview.1) 以便回退，本次沿用它的配对和协议。[构建说明](BUILD.md)
+> **v0.14.0-preview.1** 支持从 Windows 发起一次加密直连传送，Mac 确认后合并节点和订阅。Mac 通用包面向 macOS 13 及以上，在 Windows 交叉构建，尚未经过 Apple Developer ID 签名、公证或 Mac 真机验收。请先在非关键环境试用。可以沿用 0.12 和 [0.13](https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1) 的配对。传送节点需要两端都升级至 0.14。[构建说明](BUILD.md)
 
 ## 第一次使用
 
 1. 按需下载 Windows 或 Mac 程序，核对来源和配套的 SHA256SUMS.txt，解压完整的 ZIP。请保留仍在使用的旧版。
-2. Windows 10 / 11 x64 上以普通用户打开 CakeNet.exe，需要 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。Mac 上从菜单栏退出旧版后，把 CakeNet.app 放进「应用程序」。两端都已内置 Xray，第一次使用需自行导入节点。不会跨设备同步私人配置。
+2. Windows 10 / 11 x64 上以普通用户打开 CakeNet.exe，需要 [Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。Mac 上从菜单栏退出旧版后，把 CakeNet.app 放进「应用程序」。两端都已内置 Xray。Mac 可接收已配对 Windows 的节点库，也可自行导入。两端默认独立保存。
 3. 打开程序时代理默认关闭。仅在主动开启代理时确认操作系统的管理员授权。仅使用设备互联无需代理节点。
 
 | 我想做什么 | 在哪里设置 |
 | --- | --- |
+| 将 Windows 节点带到 Mac | 两端在「设备互联」开始直连。Windows 点「发送到 Mac」，Mac 在两分钟内「确认合并」。[查看传送步骤](docs/DIRECT.md#从-windows-发送节点与订阅到-mac) |
 | 已经在用 v2rayN | Windows 首页 → 从 v2rayN 导入。Mac 节点与订阅 → 添加节点 → v2rayN。使用只读方式，导入前请先退出原客户端。 |
 | 有订阅或分享链接 | 节点与订阅 → 添加节点，选择订阅网址或分享链接，按需更新。可一键测延迟，选用节点后回到「网络连接」开启代理。 |
 | 只代理几个网站 | 分流规则 → 按需代理。勾选网站即可，给整个浏览器添加规则会影响它打开的所有网页。 |
@@ -35,7 +36,7 @@ Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代�
 在软件包目录运行下方命令，将结果与可信来源提供的 `SHA256SUMS.txt` 中同名文件的值逐字比对。如果不一致，请勿运行。校验值用于核对文件完整性，不能代替签名。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.13.0-preview.1-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.14.0-preview.1-win-x64.zip'
 ```
 
 预览版尚未进行代码签名。遇到系统警告，请先核实来源。无需关闭 SmartScreen、防病毒软件或 Windows 防火墙。
@@ -61,7 +62,11 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.13.0-preview.1-win-x64.
 
 ## Windows 与 Mac 直连
 
-![在 Windows 管理已配对的 Mac 和双向网站共享](docs/images/link-local.png)
+**一次传送节点和订阅。** 在两端的「设备互联」核对指纹。Windows 发起，Mac 同意后取得节点密码和完整订阅网址。新订阅默认手动更新。同组相同节点会跳过，当前连接、已有别名和收藏保持不变。后续增删不会自动同步。仅向自己信任且获准使用这些凭据的设备发送。
+
+| Windows 点「发送到 Mac」 | Mac 核对数量和指纹，点「确认合并」 |
+| --- | --- |
+| ![Windows 发送入口，演示节点与订阅](docs/images/windows-send.png) | ![Mac 确认接收，使用测试指纹](docs/images/mac-receive.png) |
 
 <details>
 <summary>查看 Mac 端的设备互联控制页</summary>

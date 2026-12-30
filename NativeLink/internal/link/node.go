@@ -1,5 +1,6 @@
-// Package link connects one pinned pair. Peer frames can only name an
-// ephemeral service ID. Only the local process can create its handler.
+// Package link connects one pinned pair. Persistent service discovery exposes
+// only ephemeral IDs. A Windows library offer has a separate one-shot stream,
+// never an advertised service or a general file or address request.
 package link
 
 import (
@@ -55,14 +56,16 @@ type session struct {
 	latency int
 }
 type Node struct {
-	mu     sync.Mutex
-	ctx    context.Context
-	cancel context.CancelFunc
-	tls    *tls.Config
-	server bool
-	grants map[string]*grant
-	routes map[string]*session
-	slots  chan struct{}
+	mu            sync.Mutex
+	ctx           context.Context
+	cancel        context.CancelFunc
+	tls           *tls.Config
+	server        bool
+	grants        map[string]*grant
+	routes        map[string]*session
+	slots         chan struct{}
+	library       Handler
+	libraryActive bool
 }
 type View struct {
 	Route  string `json:"route"`
@@ -227,6 +230,10 @@ func (n *Node) incoming(s *session, c *smux.Stream) {
 	c.SetDeadline(time.Now().Add(8 * time.Second))
 	req, e := recv(c)
 	if e != nil || s.ctx.Err() != nil || len(req.Services) > 0 {
+		return
+	}
+	if req.Op == "library-1" && req.ID == "" {
+		n.offer(s, c)
 		return
 	}
 	n.mu.Lock()

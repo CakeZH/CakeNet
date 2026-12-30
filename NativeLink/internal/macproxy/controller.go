@@ -48,7 +48,7 @@ type Controller struct {
 	revision                            uint64
 	state, message, job, notice, picked string
 	sequence                            uint64
-	cancel, halt                        context.CancelFunc
+	cancel, halt, importCancel          context.CancelFunc
 	wg                                  sync.WaitGroup
 	closed                              bool
 	total, done                         int
@@ -81,6 +81,9 @@ func (c *Controller) Close() {
 		c.store.stopIP()
 	}
 	c.halt()
+	if c.importCancel != nil {
+		c.importCancel()
+	}
 	if c.cancel != nil {
 		c.cancel()
 	}
@@ -320,6 +323,9 @@ func (c *Controller) Handle(raw []byte, stopLink func()) map[string]any {
 			}
 		}
 		return obj{"ok": true, "matches": ids}
+	}
+	if c.importCancel != nil {
+		return fail("正在合并 Windows 节点，请稍候。")
 	}
 	if c.job != "" || c.state != "off" {
 		return fail(busy)

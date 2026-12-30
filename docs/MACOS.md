@@ -1,21 +1,27 @@
-# CakeNet for Mac · 0.13.0-preview.1
+# CakeNet for Mac · 0.14.0-preview.1
 
 这版可以在 Mac 上管理自己的节点与订阅、测速、设置分流、开关代理、检查出口，也能与 Windows 配对互联。只开代理不需要 Windows，单独互联也不需要节点。应用不提供免费线路或账号。
 
-> **首次提供 Mac 全机代理的开发预览版**。使用 Windows 交叉构建，未经过 Apple Developer ID 签名、公证或 macOS 真机验收。真实设备上的系统授权、隧道路由、DNS、应用识别和恢复仍待核实。请先在可本地操作的非关键环境试用。不要在唯一的远程会话中切换网络，也不要把它当作零泄漏保证。
+> **开发预览版**。使用 Windows 交叉构建，未经过 Apple Developer ID 签名、公证或 macOS 真机验收。真实设备上的系统授权、隧道路由、DNS、应用识别和恢复仍待核实。请先在可本地操作的非关键环境试用。不要在唯一的远程会话中切换网络，也不要把它当作零泄漏保证。
 
 ## 下载与升级
 
-1. 从 [v0.13.0-preview.1 发布页](https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1) 取 [Mac 通用包](https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/CakeNet-0.13.0-preview.1-macOS-universal.zip) 和 [SHA256SUMS.txt](https://github.com/CakeZH/CakeNet/releases/download/v0.13.0-preview.1/SHA256SUMS.txt)。支持 macOS 13 及以上，Apple 芯片和 Intel。GitHub 的 Source code 压缩包只含源码。
+1. 从 [v0.14.0-preview.1 发布页](https://github.com/CakeZH/CakeNet/releases/tag/v0.14.0-preview.1) 取 [Mac 通用包](https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-macOS-universal.zip) 和 [SHA256SUMS.txt](https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/SHA256SUMS.txt)。支持 macOS 13 及以上，Apple 芯片和 Intel。GitHub 的 Source code 压缩包只含源码。
 2. 若两个文件都在下载文件夹，在终端运行下方命令。应看到同名 ZIP 和 `OK`。没有输出或校验不一致时请停止。校验只能核对文件完整性。
 
 ```sh
-cd "$HOME/Downloads" && grep -F '  CakeNet-0.13.0-preview.1-macOS-universal.zip' SHA256SUMS.txt | shasum -a 256 -c -
+cd "$HOME/Downloads" && grep -F '  CakeNet-0.14.0-preview.1-macOS-universal.zip' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 3. 从菜单栏退出旧 CakeNet，保留旧版压缩包。将解压出的 `CakeNet.app` 整体拖进「应用程序」，再打开。请按组织要求核实程序来源。若系统阻止运行，参阅 [Apple 安全提示](https://support.apple.com/zh-cn/102445)，不要关闭系统防护。
-4. 仍使用原有设备身份、钥匙串名称和直连协议。0.12 直连版的配对可以沿用，升级不会自动开启代理、互联或共享。首次打开可能要求访问登录钥匙串或本地网络。只对核实过的应用授权。
+4. 仍使用原有设备身份、钥匙串名称和直连协议。0.12 与 0.13 的配对可以沿用，升级不会自动开启代理、互联或共享。首次打开可能要求访问登录钥匙串或本地网络。只对核实过的应用授权。
 5. 浏览器打开本机控制页。关闭标签页后程序继续运行。菜单栏可重新打开、关闭代理或退出。控制页链接含单次凭据，请勿转发。重新打开会使上一个会话失效。
+
+## 已有 Windows 节点和订阅
+
+两端都升级到 0.14，在「设备互联」点「开始直连」。Windows 点「发送到 Mac」并核对 Mac 指纹。在 Mac 控制页点「查看请求」，核对发送方指纹和记录数，在两分钟内点「确认合并」。完成后点「查看节点」，继续下面第 3 步。只接收节点不需要管理员权限或另外安装代理客户端。
+
+接收可与启用了设备直连的按需代理并用。不会自动切换节点、更新订阅或改变分流。新记录在本机加密保存，解除配对后仍然保留。重复导入保留 Mac 的现有记录和选择。详见[合并范围、去重与故障处理](DIRECT.md#从-windows-发送节点与订阅到-mac)。
 
 ## 第一次用代理
 
@@ -48,7 +54,8 @@ cd "$HOME/Downloads" && grep -F '  CakeNet-0.13.0-preview.1-macOS-universal.zip'
 
 ## 尚待 Mac 真机验证
 
-1. 验证安装、从 0.12 升级、钥匙串权限、冷启动、菜单栏关闭与重新打开。先取消一次管理员授权，核对系统设置没有遗留变化。
+1. 验证安装、从 0.12 和 0.13 升级、钥匙串权限、冷启动、菜单栏关闭与重新打开。先取消一次管理员授权，核对系统设置没有遗留变化。
 2. 用获准的测试节点检查导入、刷新、测速、切换和撤回。分别在 IPv4 和双栈网络核对开启前、两种范围和关闭后的实际出口、DNS、IPv6 和 WebRTC。
 3. 验证应用与网站的不同出口、睡眠唤醒、断网、切换 Wi-Fi、内核停止和正常退出。退出后检查临时路由和解析器已释放。
-4. 在获准测试网内与 Windows 试配对，核对指纹，测试双向网页授权、拒绝越界跳转、主动撤销以及按需代理并行。单独验证 Orca 与 SSH，最后核对切至全部代理前停止互联。
+4. 在获准测试网内传送专用测试节点，分别拒绝、取消和确认。重启后核对数量、分组、收藏与原选择。测试重复发送和意外断线，确认主动更新前不会拉取新订阅。
+5. 在获准测试网内与 Windows 试配对，核对指纹，测试双向网页授权、拒绝越界跳转、主动撤销以及按需代理并行。单独验证 Orca 与 SSH，最后核对切至全部代理前停止互联。

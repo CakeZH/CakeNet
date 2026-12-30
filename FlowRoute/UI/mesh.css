@@ -7,7 +7,7 @@
 .mesh-body{display:flex;flex-direction:column;gap:14px}
 .mesh-body>.card{margin:0}
 .mesh-heading{flex-wrap:wrap}
-.mesh-body :is(.direct-device,.pair-new,.site-list){padding:19px 22px}
+.mesh-body :is(.direct-device,.pair-new,.site-list,.library-send){padding:19px 22px}
 .direct-device{background:linear-gradient(110deg,#f1f6ff,#fbfdff);border-color:#d8e3f7}
 .direct-device .row,.direct-tools,.direct-tools .actions,.pair-line{flex-wrap:wrap}
 .device-line p{margin-top:5px}
@@ -27,14 +27,14 @@
 .pair-line code,.direct-manage code{user-select:text;font:13px Consolas,monospace;letter-spacing:.2px;color:#41536c}
 .direct-manage code{margin-top:7px}
 .site-list p{margin-top:9px}
-.site-list h2{font-size:15.5px}
+.site-list h2,.library-send h2{font-size:15.5px}
 .site-row{border-top:1px solid var(--line);margin-top:13px;padding-top:13px}
 .site-row strong{font-size:14px;font-weight:550;user-select:text}
 .site-row .row svg{color:var(--muted)}
 .web-access details[open] summary,.stack details[open] summary{margin-bottom:10px}
 .direct-info h3{margin-bottom:-8px}
 @media(max-width:860px){
- .mesh-body :is(.direct-device,.pair-new,.site-list){padding:15px}
+ .mesh-body :is(.direct-device,.pair-new,.site-list,.library-send){padding:15px}
  .device-line,.direct-tools,.direct-tools .actions{gap:9px}
  .direct-tools>.row{display:none}
  .direct-tools .actions{flex-wrap:wrap}
@@ -51,3 +51,10 @@
 
 .stack details:not([open])>.field{display:none}
 .stack details>summary{cursor:pointer;color:var(--muted)}
+
+.library-send>.between{gap:14px}
+.library-send p{line-height:1.55;margin-top:5px}
+.library-send button{flex-shrink:0}
+@media(max-width:770px){.library-send>.between{flex-wrap:wrap;gap:10px}}
+.library-send small{display:block;margin-top:6px}
+.library-send code{font-size:12.5px;letter-spacing:.25px;user-select:text}

@@ -3,8 +3,11 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cakenet.local/link/internal/librarysync"
+	"cakenet.local/link/internal/macproxy"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -112,6 +115,67 @@ func loopbackXray(t *testing.T) func() {
 	}
 }
 
+func desktopLibrary(t *testing.T, m, other *service, store *macproxy.Controller, pass int, probe func()) {
+	t.Helper()
+	fmt.Println("CAKENET_TEST_LIBRARY")
+	var ticket string
+	var size int
+	if _, e := fmt.Fscanln(os.Stdin, &ticket, &size); e != nil || size < 1000 {
+		t.Fatal("library broker unavailable")
+	}
+	send := request{Op: "librarySend", Enable: true, Self: trust.Fingerprint(m.cfg.Identity.Cert), Peer: trust.Fingerprint(m.cfg.Peer),
+		Broker: ticket, Library: &librarysync.Info{Nodes: 171, Groups: 2, Feeds: 2, Size: size}}
+	if _, e := m.process(send); e != nil {
+		t.Fatal("could not start library offer")
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	wait := func(app *service, phase string) *librarysync.Status {
+		t.Helper()
+		for time.Now().Before(deadline) {
+			status := app.transfer.Status()
+			if status != nil && status.Phase == phase {
+				return status
+			}
+			time.Sleep(12 * time.Millisecond)
+		}
+		t.Fatalf("library did not reach %s (sender %#v, receiver %#v)", phase, m.transfer.Status(), other.transfer.Status())
+		return nil
+	}
+	pending := wait(other, "waiting")
+	if pending.Nodes != 171 || pending.Groups != 2 || pending.Feeds != 2 {
+		t.Fatal("wrong totals")
+	}
+	choice := request{Op: "libraryAccept", ID: pending.ID, Self: send.Peer, Peer: send.Self}
+	if _, e := other.process(choice); e == nil {
+		t.Fatal("omitted consent was accepted")
+	}
+	choice.Enable = true
+	probe()
+	if _, e := other.process(choice); e != nil {
+		t.Fatal("offer not accepted")
+	}
+	result := wait(m, "done")
+	if result.Added != 171*(1-pass) || result.NewGroups != 2*(1-pass) || result.NewFeeds != 2*(1-pass) {
+		t.Fatal("totals")
+	}
+	if _, e := other.process(choice); e == nil {
+		t.Fatal("duplicate acceptance")
+	}
+	view := store.Handle([]byte("{\"op\":\"view\"}"), nil)
+	all := view["nodes"].([]map[string]any)
+	teams := view["groups"].([]map[string]any)
+	if len(all) != 171 || len(teams) != 2 || all[0]["name"] != "自用别名" || all[0]["favorite"] != true || all[1]["hops"] != 2 || teams[0]["viaNode"] != true || teams[0]["hours"] != 0 || view["selected"] != "" {
+		t.Fatal("Library merge changed settings or dropped metadata")
+	}
+	raw, _ := json.Marshal([]any{m.status(), other.status(), view})
+	for _, b := range []string{ticket, "fixture-value-", "fixture.example.test", "fixture-user", "not-exported"} {
+		if bytes.Contains(raw, []byte(b)) {
+			t.Fatal("secret reached a control page")
+		}
+	}
+	probe()
+}
+
 func TestDesktopPair(t *testing.T) {
 	if os.Getenv("CAKENET_TEST_SSH_CROSS") != "1" {
 		t.Skip("only from the desktop test harness")
@@ -143,6 +207,17 @@ func TestDesktopPair(t *testing.T) {
 			}
 			other := service{node: mac, active: true, listen: true}
 			defer mac.Close()
+			store, err := macproxy.BrowserFixture(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			m.cfg = settings{Identity: a, Peer: b.Cert, Endpoint: "192.168.20.5"}
+			other.cfg = settings{Identity: b, Peer: a.Cert, Endpoint: "192.168.20.5"}
+			other.importer = store
+			m.initTransfer(win)
+			other.initTransfer(mac)
+			defer other.transfer.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			direct, ssh := fixtureListener(t), fixtureListener(t)
@@ -206,7 +281,7 @@ func TestDesktopPair(t *testing.T) {
 				t.Fatal(e)
 			}
 			defer tunnel.Close()
-			tunnel.SetDeadline(time.Now().Add(9 * time.Second))
+			tunnel.SetDeadline(time.Now().Add(14 * time.Second))
 			io.WriteString(tunnel, "SSH-2.0-Client\r\nhello\n")
 			r := bufio.NewReader(tunnel)
 			for _, want := range []string{"SSH-2.0-Server\r\n", "hello\n"} {
@@ -215,6 +290,8 @@ func TestDesktopPair(t *testing.T) {
 				}
 			}
 			probe()
+			desktopLibrary(t, &m, &other, store, 0, probe)
+			desktopLibrary(t, &m, &other, store, 1, probe)
 			other.entries = make(map[string]*site.Entry)
 			res, e := other.openPage(wid, func(net.Conn) bool { return true })
 			if e != nil {

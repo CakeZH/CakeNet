@@ -20,8 +20,44 @@ internal static partial class Checks
             orca=orca?new{active=true,shared=true,ready=true,fromMac=true,toMac=true,issue=""}:null},Data.Json);
         return MeshSnapshot.Native(data);
     }
+    static void TransferChecks()
+    {
+        var data=TransferFixture();
+        byte[] packet=LibraryBroker.Encode(data);
+        try
+        {
+            using var doc=JsonDocument.Parse(packet);
+            var book=doc.RootElement;
+            var g=book.GetProperty("groups")[0];
+            var n=book.GetProperty("nodes")[0];
+            Assert(book.EnumerateObject().Select(k=>k.Name).Order().SequenceEqual(["groups","nodes","version"])&&
+                book.GetProperty("version").GetInt32()==1&&book.GetProperty("nodes").GetArrayLength()==171&&
+                book.GetProperty("groups").GetArrayLength()==2,"transfer has an explicit version and bounded node and group arrays");
+            Assert(g.GetProperty("viaNode").GetBoolean()&&!g.TryGetProperty("hours",out _)&&
+                !g.TryGetProperty("attempt",out _)&&!g.TryGetProperty("error",out _)&&
+                !n.TryGetProperty("sourceKey",out _)&&!System.Text.Encoding.UTF8.GetString(packet).Contains("not-exported"),
+                "transfer excludes scheduled updates and import or diagnostic metadata");
+            Assert(n.GetProperty("favorite").GetBoolean()&&n.GetProperty("alias").GetString()=="自用别名"&&
+                n.GetProperty("spec").GetProperty("secret").GetString()=="fixture-value-1"&&
+                book.GetProperty("groups")[1].GetProperty("previous").GetString()==n.GetProperty("id").GetString(),
+                "only the private packet carries credentials, links and aliases");
+        }
+        finally{System.Security.Cryptography.CryptographicOperations.ZeroMemory(packet);}
+        static TransferProgress? Read(string phase,int count=1,string id=SiteKey)=>
+            TransferProgress.Read(JsonSerializer.SerializeToElement(new{
+                transfer=new{id,phase,seconds=50,nodes=1,groups=1,feeds=1,added=count,newGroups=1,newFeeds=1,
+                    url="https://unused.example.test/list",secret="not-exported"}},Data.Json));
+        var progress=Read("waiting");
+        Assert(progress is {Phase:"waiting",Active:true}&&Read("done") is {Active:false,Added:1}&&
+            !JsonSerializer.Serialize(progress).Contains("not-exported"),
+            "transfer status exposes only local progress and scoped counts");
+        Invalid(()=>Read("unknown"),"status rejects untrusted phase text");
+        Invalid(()=>Read("done",2),"receipt cannot exceed the offered size");
+        Invalid(()=>Read("waiting",id:"previous-id"),"transfer controls require an explicit ephemeral request");
+    }
     static async Task MeshTests()
     {
+        TransferChecks();
         var state=PairStatus();
         var client=new DirectFixture(state);
         var manager=new MeshManager(client);

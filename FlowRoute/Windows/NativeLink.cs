@@ -45,6 +45,7 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
     internal bool SharingSites=>!sites.IsEmpty;
     private void CancelDirect()
     {
+        libraryOffer?.Cancel();
         privatePair?.Cancel();
         foreach(var item in sites.Values)item.Cancel();
     }
@@ -62,6 +63,7 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
             if(privatePair!=null)await privatePair.Completion.ConfigureAwait(false);
             if(ssh!=null)await ssh.Completion.ConfigureAwait(false);
             if(mac!=null)await mac.Completion.ConfigureAwait(false);
+            if(libraryOffer!=null){libraryOffer.Cancel();await libraryOffer.Completion.ConfigureAwait(false);libraryOffer=null;}
             sites.Clear();privatePair=null;mac=null;ssh=null;
         }
         finally{gate.Release();}

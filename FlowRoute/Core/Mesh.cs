@@ -5,8 +5,27 @@ internal sealed record OrcaLink(bool Active,bool Shared,bool Ready,bool FromMac,
 internal sealed record MeshPeer(string DeviceId,string Name,string Platform,string Address,bool Online,bool Expired=false);
 internal sealed record WebGrant(string Id,string Origin,bool Open=false);
 
+// Browser-safe progress only. The opaque offer ID changes with each send.
+internal sealed record TransferProgress(string Id,string Phase,int Seconds,int Nodes,int Groups,int Feeds,int Added,int NewGroups,int NewFeeds)
+{
+    internal bool Active=>Phase is "waiting" or "sending";
+    internal static TransferProgress? Read(JsonElement root)
+    {
+        if(!root.TryGetProperty("transfer",out var raw))return null;
+        var t=raw.Deserialize<TransferProgress>(Data.Json)??throw new InvalidDataException();
+        if(t.Id==null||!Regex.IsMatch(t.Id,@"\A[A-Z2-7]{26}\z")||
+           t.Phase is not ("waiting" or "sending" or "done" or "declined" or "expired" or "cancelled" or "busy" or
+            "unsupported" or "conflict" or "invalid" or "failed" or "unconfirmed" or "interrupted")||
+           t.Seconds is <0 or >120||t.Nodes is <0 or >10000||t.Groups is <0 or >120||t.Feeds<0||t.Feeds>t.Groups||
+           t.Added<0||t.Added>t.Nodes||t.NewGroups<0||t.NewGroups>t.Groups||t.NewFeeds<0||t.NewFeeds>Math.Min(t.Feeds,t.NewGroups))
+            throw new InvalidDataException();
+        return t;
+    }
+}
+
 internal sealed record MeshSnapshot(string State,MeshPeer? Self,MeshPeer[] Peers)
 {
+    internal TransferProgress? Transfer {get;init;}
     internal SshLink? Ssh {get;init;}
     internal string SshPeer {get;init;}="";
     internal bool MacWaiting {get;init;}
@@ -72,7 +91,7 @@ internal sealed record MeshSnapshot(string State,MeshPeer? Self,MeshPeer[] Peers
         var orca=root.TryGetProperty("orca",out var b)?b.Deserialize<OrcaLink>(Data.Json):null;
         if(ssh?.Count is <0 or >SshRoute.MaxConnections)throw new InvalidDataException();
         return new("running",pc,[mac]){
-            Connecting=connecting,Endpoint=endpoint,Latency=online?Math.Clamp(view.GetProperty("ms").GetInt32(),1,99999):0,
+            Transfer=TransferProgress.Read(root),Connecting=connecting,Endpoint=endpoint,Latency=online?Math.Clamp(view.GetProperty("ms").GetInt32(),1,99999):0,
             MacWaiting=root.GetProperty("macWaiting").GetBoolean(),
             Ssh=ssh is {Active:true}&&!online?ssh with{Issue="reconnecting",Count=0}:ssh,SshPeer=ssh?.Active==true?remote:"",
             Orca=orca is {Active:true}&&!online?orca with{Issue="reconnecting",FromMac=false,ToMac=false}:orca,OrcaPeer=orca?.Active==true?remote:"",
@@ -93,6 +112,7 @@ internal sealed record MeshItem(string Key,string Name,string Platform,string Ip
 }
 internal sealed record MeshPage(string State,string Session,MeshItem? Self,MeshItem[] Items)
 {
+    public TransferProgress? Transfer {get;init;}
     public MacView? Mac {get;init;}
     public string SshUplink {get;init;}="";
     public SshProfileView? SavedSsh {get;init;}
@@ -125,7 +145,7 @@ internal sealed class MeshManager(IMeshClient client)
             SshTarget=!self&&last.Connected&&p.DeviceId==last.SshPeer,
             OrcaTarget=!self&&last.Connected&&p.DeviceId==last.OrcaPeer};
         return new(last.State,session,last.Self==null?null:Project(last.Self,true),last.Peers.Select(p=>Project(p,false)).ToArray()){
-            Ssh=last.Ssh,Orca=last.Orca,Endpoint=last.Endpoint,Latency=last.Latency,Connecting=last.Connecting,CanMac=last.CanMac,
+            Transfer=last.Transfer,Ssh=last.Ssh,Orca=last.Orca,Endpoint=last.Endpoint,Latency=last.Latency,Connecting=last.Connecting,CanMac=last.CanMac,
             LocalSites=last.LocalSites,RemoteSites=last.RemoteSites};
     }
     internal async Task<MeshPeer> Verify(string key)
