@@ -174,6 +174,7 @@ internal sealed record MeshItem(string Key,string Name,string Platform,string Ip
 }
 internal sealed record MeshPage(string State,string Session,MeshItem? Self,MeshItem[] Items,bool UsesExit,bool Warning)
 {
+    public SshProfileView? SavedSsh {get;init;}
     public SshLink? Ssh {get;init;}
     public OrcaLink? Orca {get;init;}
     public bool Embedded {get;init;}

@@ -10,7 +10,7 @@
 
 CakeNet 把节点管理、分流和两台电脑间的设备互联放在一个 Windows 应用里。可以直接导入已有配置，也可以只开设备互联。**程序不提供代理服务器、免费节点、订阅或共享账号。** 截图使用演示数据。
 
-> **版本提示**　[已发布的 v0.10](https://github.com/CakeZH/CakeNet/releases/tag/v0.10.0-preview.1) 不含内网 SSH。这里的 v0.11.0-preview.1 源码可按[构建说明](BUILD.md)生成带此功能的 Windows 便携包。
+> **版本提示**　[已发布的 v0.10](https://github.com/CakeZH/CakeNet/releases/tag/v0.10.0-preview.1) 不含内网 SSH。这里的 v0.11.0-preview.2 源码可按[构建说明](BUILD.md)生成带此功能的 Windows 便携包。
 
 ## 第一次使用
 
@@ -51,12 +51,16 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.10.0-preview.1-win-x64.
 
 ## 用 Mac 登录内网服务器
 
-在 Windows 的「内网 SSH」中选择 Mac，填写服务器的内网 IPv4。若平时在 Mac 使用 `ssh lab-server`，选择「已有 SSH 别名」并填写 `lab-server`。核对后复制命令，在指定 Mac 上运行，首次连接先核对服务器指纹。Windows 无需开启远程登录。
+可以先在「内网 SSH → 保存命令」粘贴一条登录命令。命令会加密保存到当前 Windows 账户。用域名登录时，连上可信内网再点「获取内网地址」。地址确认后，开启代理也能复用。SSH 代理和 X11 转发默认关闭。
+
+也可以直接选择 Mac，填写服务器的内网 IPv4。若平时在 Mac 使用 `ssh lab-server`，选择「已有 SSH 别名」并填写 `lab-server`。核对后复制命令，在指定 Mac 上运行，首次连接先核对服务器指纹。Windows 无需开启远程登录。
 
 只在内置 Tailscale 地址上接收该 Mac 的 TCP 2222 连接。即使开启全部代理，目标服务器的 TCP 22 仍通过这台 Windows 的物理网络连接。默认关闭，最长 8 小时，随时可从托盘停止。仅在得到授权的网络上使用。[查看条件与限制](docs/GUIDE.md#用-mac-登录内网-ssh-服务器)
 
 <details>
 <summary>查看内网 SSH 设置示例</summary>
+
+![命令已保存，等待进入内网后再获取地址](docs/images/ssh-pending.png)
 
 ![演示设备、服务器地址及 Mac 上已有 SSH 别名](docs/images/ssh.png)
 </details>

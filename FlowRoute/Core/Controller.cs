@@ -20,10 +20,10 @@ internal sealed partial class Controller : IDisposable
         ProtectionChanged?.Invoke();
     }
     internal bool Active=>device!=null;
-    internal Task ShareSsh(MeshPeer peer,SshRoute path,string user,bool alias)
+    internal Task ShareSsh(MeshPeer peer,SshRoute path,string user,bool alias,SshProfile? profile)
     {
         if(Opening||Active&&!Ready)throw new InvalidOperationException("请等待代理网络恢复。");
-        return Link.StartSsh(peer,path,user,alias,device);
+        return Link.StartSsh(peer,path,user,alias,device,profile);
     }
     internal bool Updating=>cancelFeeds!=null;
     internal bool Device=>Active;

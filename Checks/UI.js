@@ -12,7 +12,7 @@ const submit=async()=>{$('#modal-save').click();await idle();if(dlg.open)throw E
 const shot=async name=>{await call('shot',{name})};
 const layout=async name=>{
   await wait(90);
-  const el=[...$$('.first-node,.first-actions,.first-actions button,.pack-row,.scope-row,.pack-open,.pack-columns,.ssh-panel,.ssh-main,.ssh-fields,.ssh-choose,.orca-line,.orca-header,.orca-address,.orca-choose,.orca-guide,.icon-options,.brand-choice,.mesh-top,.peer-line,.home-links,.mesh-peer,.mesh-self,.peer-address,.tr, .topbar,.site-grid,.test-entry,.protection,.node-choice,.main-power,.grid3,.config-row,.grid2,.section-head,.node-line,.library-active,.lib-filters,.library-toolbar,.lib-count,.card,#view,#sidebar,.choice,dialog[open]')].filter(d=>d.scrollWidth>d.clientWidth+4 && d.clientWidth>0);
+  const el=[...$$('.first-node,.first-actions,.first-actions button,.pack-row,.scope-row,.pack-open,.pack-columns,.ssh-panel,.ssh-main,.ssh-fields,.ssh-choose,.ssh-stored,.ssh-resolve,.orca-line,.orca-header,.orca-address,.orca-choose,.orca-guide,.icon-options,.brand-choice,.mesh-top,.peer-line,.home-links,.mesh-peer,.mesh-self,.peer-address,.tr, .topbar,.site-grid,.test-entry,.protection,.node-choice,.main-power,.grid3,.config-row,.grid2,.section-head,.node-line,.library-active,.lib-filters,.library-toolbar,.lib-count,.card,#view,#sidebar,.choice,dialog[open]')].filter(d=>d.scrollWidth>d.clientWidth+4 && d.clientWidth>0);
   assert(name+" fits the viewport "+el.map(e=>e.className).join(','),!el.length);
 };
 try{
@@ -23,7 +23,7 @@ try{
   assert("only one power switch and no old mode controls",$$('[role=switch]').length===1&&!$('[data-go="system"],[data-go="device-info"],[data-go="launch"]'));
   assert("CakeNet name and icon on the sidebar",document.title==='CakeNet'&&$('.logo strong').textContent==='CakeNet'&&$('.logo img').naturalWidth>0);
   const original=clone();
-  assert("current preview version shown without build metadata",data.version==='0.11.0-preview.1');
+  assert("current preview version shown without build metadata",data.version==='0.11.0-preview.2');
   assert('first run offers three empty-profile entry points without forcing sign-in',$$('[data-go=begin]').length===3&&view.innerText.includes('不附带节点')&&view.innerText.includes('设备互联'));
   data.deviceBlock=null;data.otherVpn=false;render();await layout('fresh start');await shot('welcome');
   await click('guide');assert('plain language guide',dlg.open&&dlg.textContent.includes('选一个节点'));dlg.close();
@@ -69,6 +69,34 @@ try{
   assert('SSH editor hides entries when inactive',getComputedStyle($('#ssh-host')).webkitTextSecurity==='disc');
   window.dispatchEvent(new Event('focus'));dlg.close();await idle();
   assert('closing SSH editor forgets the target and login',!$('#ssh-host')&&!$('#ssh-user'));
+  await click('mesh-ssh-manage');await layout('save SSH command locally');
+  assert('paste dialog explains local-only storage',dlg.innerText.includes('不会执行')&&$('#ssh-raw').autocomplete==='off');
+  $('#ssh-raw').value='ssh -CAXY fixture.example+test@ssh.example.test';
+  window.dispatchEvent(new Event('blur'));
+  assert('pasted SSH text is hidden on blur',getComputedStyle($('#ssh-raw')).webkitTextSecurity==='disc');
+  window.dispatchEvent(new Event('focus'));dlg.close();await idle();
+  assert('no pasted SSH text retained by dialog',!$('#ssh-raw')&&!document.body.innerText.includes('fixture.example+test'));
+  const sshPending={...meshFixture,savedSsh:{key:'saved',flags:'CAXY',domain:true,mask:'',broken:false}};
+  const sshReady={...meshFixture,savedSsh:{...sshPending.savedSsh,key:'bound',mask:'10.•••.•••.24'}};
+  meshUI.page=sshPending;render();await layout('SSH pending DNS');await shot('sshpending');
+  assert('no entry or SSH copy before resolution',view.innerText.includes('待解析')&&!!$('[data-go=mesh-ssh-lookup]')&&!$('[data-go=mesh-ssh-open]')&&!$('[data-go=mesh-ssh-copy]'));
+  await click('mesh-ssh-manage');await layout('manage saved SSH command');await shot('sshmanage');
+  assert('original command and address are managed separately',dlg.innerText.includes('复制原命令')&&dlg.innerText.includes('删除命令')&&!!$('#ssh-pin')&&!$('#ssh-raw'));
+  $('#ssh-pin').value='127.0.0.1';await click('mesh-ssh-pin');
+  assert('manual pin rejects local address before native calls',dlg.open&&$('#modal-error').textContent.includes('IPv4'));
+  await click('mesh-ssh-manual');assert('manual login stays independent of the saved profile',dlg.open&&!!$('#ssh-host')&&!$('#ssh-host').value&&!$('#ssh-user').value);
+  dlg.close();await idle();
+  meshUI.page={...sshPending,state:'stopped',self:null,items:[],running:false};render();
+  assert('address setup possible without registering a new device',!!$('[data-go=mesh-ssh-lookup]')&&!!$('[data-go=mesh-ssh-manage]')&&!$('[data-go=mesh-ssh-open]'));
+  meshUI.page=sshReady;render();await click('mesh-ssh-open');await layout('saved SSH confirmation');
+  assert('explicit SSH forwarding opt-in, masked target, no login prompt',!$('#ssh-forward').checked&&dlg.innerText.includes('AXY')&&dlg.innerText.includes('10.•••.•••.24')&&!$('#ssh-user')&&!$('#ssh-host'));
+  await shot('sshsaved');$('#ssh-forward').checked=true;dlg.close();await idle();
+  await click('mesh-ssh-open');assert('permission for forwarding is never sticky',!$('#ssh-forward').checked);
+  dlg.close();await idle();
+  meshUI.page={...sshReady,savedSsh:{...sshReady.savedSsh,flags:'C'}};render();await click('mesh-ssh-open');
+  assert('compression-only command cannot opt into extra forwarding',!$('#ssh-forward')&&dlg.innerText.includes('启用压缩'));
+  dlg.close();await idle();
+  meshUI.page=meshFixture;render();
   assert('only one reachable Mac offers Orca',$$('[data-go=mesh-orca-open]').length===1&&meshFixture.items.find(n=>n.key===$('[data-go=mesh-orca-open]').dataset.id)?.platform==='macOS');
   await click('mesh-orca-open');await layout('Orca consent');
   assert('Mac access requires opt-in and warns about project and LAN permissions',dlg.open&&!$('#orca-share').checked&&dlg.innerText.includes('局域网')&&dlg.innerText.includes('终端'));
@@ -400,6 +428,9 @@ try{
       meshUI.page={...meshUI.page,waiting:12,remaining:512};render();await layout('small receiving');
       await shot('smallreceiving');
       await click('mesh-ssh-open');await layout('compact SSH dialog');await shot('smallsshchoose');dlg.close();await idle();
+      meshUI.page=sshPending;render();await layout('compact SSH pending');await click('mesh-ssh-manage');await layout('compact SSH saved settings');
+      await shot('smallsshmanage');dlg.close();await idle();
+      meshUI.page=sshReady;render();await click('mesh-ssh-open');await layout('compact SSH saved confirmation');dlg.close();await idle();
       meshUI.page=sshFixture;render();await layout('compact SSH with Orca');await shot('smallssh');
       const beforeProxy=data.status;
       data.status={...beforeProxy,active:true,ready:true,embeddedActive:true};

@@ -107,7 +107,7 @@ function meshPage(){
     };
     const note=p.installed&&data.meshActive&&!data.embeddedActive?'已安装的 Tailscale 仍在连接。内置版会使用独立的设备身份。':'';
     return title+meshEmpty(...(screens[p.state]||screens.unavailable))+
-      (note?tip(note,'notice','circle-alert'):'')+
+      (note?tip(note,'notice','circle-alert'):'')+(p.state==='stopped'?sshPanel(p):'')+
       `<div class="footnote mesh-safety">${ic('shield-check',16)}<span>${data.status.ready?'内置互联随代理连接，代理异常时暂停外联。':'内置网络仅提供所选的设备功能。'}<br>Mac 请保留官方 Tailscale。文件接收、Orca 和内网 SSH 默认关闭。</span></div>`;
   }
   const installedHint=p.installed?tip('使用 Orca 或内网 SSH，请点右上角「使用内置版」。现有 Tailscale 连接会保留。','notice','link-2'):'';
@@ -166,7 +166,7 @@ function meshHelp(){
     <h3>1　两台电脑登录同一账户</h3>
     <p>代理开启时也能使用内置互联。Windows 上点「开始连接」，在官方网页完成登录。另一台电脑可用 CakeNet 或官方 Tailscale。Mac 请使用官方客户端。</p>
     <h3>2　刷新并测试</h3><p>在这里点「刷新」。找到对方后点「测试连接」。直连或中继都可用于加密通信。在线状态不代表远程服务已经开放。</p>
-    <h3>3　使用内网 SSH</h3><p>在内置版点「内网 SSH → 开启」。选定同一账户下的 Mac，填入获准使用的内网服务器 IPv4 地址，核对后复制命令到 Mac 终端。仅支持服务器端口 22，私钥留在 Mac。内网 SSH 和 Orca 可分别停止。</p>
+    <h3>3　使用内网 SSH</h3><p>在内置版点「内网 SSH → 开启」。选定同一账户下的 Mac，可手动填写服务器 IPv4，或先「保存命令」，连上内网再点「获取内网地址」。核对后复制命令到 Mac 终端。仅支持服务器端口 22，私钥留在 Mac。内网 SSH 和 Orca 可分别停止。</p>
     <h3>4　打开对方的 Orca 项目</h3><p>两边打开 Orca。Windows 在「内置版」找到在线的 Mac，点「Orca 互联」。要在 Mac 上操作 Windows 项目，勾选允许反向连接。首次使用按每个方向的「配对方法」操作。</p>
     <details><summary>远程桌面与文件互传</summary><p>连接 Windows 远程桌面前，请确认对方已允许访问，并核对证书。内置版只支持指定功能，不接管其他程序。</p>
     <p>在 Tailscale 网络启用 Taildrop 后，点「发送文件」。对方使用 CakeNet 内置版时，请先点「接收文件」，10 分钟内可以收件。单个文件最多 2 GB。点击「收件箱」保存。</p></details>

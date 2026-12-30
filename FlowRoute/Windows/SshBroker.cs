@@ -98,13 +98,14 @@ internal sealed class SshBroker
         return ms<=0?0:(int)((ms+59999)/60000);
     }
     internal int Minutes=>Remaining(Environment.TickCount64-started,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-startedUtc);
+    internal SshProfile? Profile {get;}
     internal string Login {get;}
     internal bool Alias {get;}
     internal string Device {get;}
     internal Task Completion=>ipc.Completion;
-    internal SshBroker(int pid,SshRoute route,string login,bool alias,string peer,Tunnel? protectedSession)
+    internal SshBroker(int pid,SshRoute route,string login,bool alias,string peer,Tunnel? protectedSession,SshProfile? profile)
     {
-        path=route;Login=login;Alias=alias;Device=peer;tunnel=protectedSession;
+        path=route;Login=login;Alias=alias;Device=peer;tunnel=protectedSession;Profile=profile;
         ipc=new(pid,lifetime,Forward);
         _=Monitor();
     }

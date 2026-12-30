@@ -4,8 +4,8 @@ internal static class SshCommand
 {
     internal static string User(string value)
     {
-        if(value.Length!=0&&!Regex.IsMatch(value,@"\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}\z",RegexOptions.CultureInvariant))
-            throw new InvalidDataException("用户名只能包含英文字母、数字、下划线、点和短横线，最多 48 个字符。");
+        if(value.Length!=0&&!Regex.IsMatch(value,@"\A[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}\z",RegexOptions.CultureInvariant))
+            throw new InvalidDataException("用户名只能包含英文字母、数字、下划线、点、加号和短横线，最多 128 个字符。");
         return value;
     }
     internal static string Profile(string value,bool alias)
@@ -28,6 +28,21 @@ internal static class SshCommand
         data.SetData("ExcludeClipboardContentFromMonitorProcessing",new MemoryStream([1]),false);
         return data;
     }
+    private const string Guard=" -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o StrictHostKeyChecking=ask -o HostKeyAlias=";
+    internal static string BuildSaved(string self,SshProfile session)
+    {
+        session.Checked();
+        SshRoute.Check(session.Address);
+        string host=MeshSnapshot.Address(self);
+        string flags=session.Flags;
+        string options=flags==""?"":" -"+flags;
+        if(!flags.Contains('A'))options+=" -a";
+        if(!flags.Contains('Y'))options+=flags.Contains('X')?" -o ForwardX11Trusted=no":" -x";
+        // Match the Mac's existing Host / IdentityFile rules and verify the
+        // original server's host key. Only the transport goes to tsnet.
+        return "ssh"+options+Guard+session.Host+" -p 2222 -o CanonicalizeHostname=no -o HostName="+host+
+            " "+session.Login+"@"+session.Host;
+    }
     internal static string Build(string self,string target,string user,bool alias=false)
     {
         var host=MeshSnapshot.Address(self);
@@ -35,7 +50,7 @@ internal static class SshCommand
         // Force this connection to the selected entry while retaining the
         // Mac's own identity configuration. Do not reuse a multiplexed SSH
         // session, agent forwarding or forwards defined for another route.
-        return "ssh -a -x -S none -o ProxyCommand=none -o ClearAllForwardings=yes -o PermitLocalCommand=no -o StrictHostKeyChecking=ask -o HostKeyAlias="+SshRoute.Check(target)+
+        return "ssh -a -x"+Guard+SshRoute.Check(target)+
             " -p 2222 "+(alias?"-o HostName="+host+" "+login:(login==""?"":login+"@")+host);
     }
 }
@@ -57,9 +72,10 @@ internal sealed partial class EmbeddedTailscale
         string why=local.Issue!=""?local.Issue:state.Ssh is {Active:false} ended?ended.Issue:"offline";
         return state with {Ssh=new(false,0,why),SshPeer=""};
     }
-    internal async Task StartSsh(MeshPeer target,SshRoute path,string login,bool alias,Tunnel? tunnel)
+    internal async Task StartSsh(MeshPeer target,SshRoute path,string login,bool alias,Tunnel? tunnel,SshProfile? profile)
     {
         SshCommand.Profile(login,alias);
+        if(profile!=null&&(alias||profile.Checked().Address!=path.Target||profile.Login!=login))throw NotReady();
         if(target.Platform!="macOS"||!target.Online||SharingSsh||!path.Current()||tunnel!=null&&(!tunnel.Alive||tunnel.Held))throw NotReady();
         var q=Request("sshStart",target.Address,enable:true);
         if(q.Peer!=target.DeviceId)throw NotReady();
@@ -67,7 +83,7 @@ internal sealed partial class EmbeddedTailscale
         try
         {
             await Run(w=>{
-                var broker=new SshBroker(w.Id,path,login,alias,q.Peer,tunnel);
+                var broker=new SshBroker(w.Id,path,login,alias,q.Peer,tunnel,profile);
                 ssh=broker;
                 var reply=w.Call(new{q.Op,q.Self,q.Peer,q.Owner,q.Address,q.Enable,Broker=broker.Ticket});
                 if(!broker.Active||reply.GetProperty("port").GetInt32()!=SshRoute.EntryPort)throw new LinkRefusal();
@@ -94,6 +110,7 @@ internal sealed partial class EmbeddedTailscale
         var local=ssh;
         if(local==null||!local.Active||!IsOpen||!last.Connected||last.Ssh?.Active!=true||target.Platform!="macOS"||
             target.DeviceId!=last.SshPeer||target.DeviceId!=local.Device||!target.Online)throw NotReady();
+        if(local.Profile is { } profile)return SshCommand.BuildSaved(last.Self!.Address,profile);
         return SshCommand.Build(last.Self!.Address,local.Target,local.Login,local.Alias);
     }
 }

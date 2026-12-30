@@ -13,7 +13,8 @@ internal sealed partial class Desktop
     {
         var page=await Devices.Load();
         return page with {Embedded=BuiltIn,Installed=CanUseInstalled,Running=BuiltIn&&(capture!=null||app.Link.IsOpen),
-            WasSaved=BuiltIn&&capture==null&&LinkProcess.Saved,CanReceive=BuiltIn&&(capture!=null||page.CanReceive)};
+            WasSaved=BuiltIn&&capture==null&&LinkProcess.Saved,CanReceive=BuiltIn&&(capture!=null||page.CanReceive),
+            SavedSsh=BuiltIn&&capture==null?SshProfiles.View():null};
     }
     private MeshManager Devices
     {
@@ -55,23 +56,32 @@ internal sealed partial class Desktop
             switch(action)
             {
                 case "read":return await Links();
+                case "ssh-save":case "ssh-lookup":case "ssh-pin":case "ssh-original":case "ssh-forget":
+                    await Task.Yield();
+                    return await ProfileAction(action,args,key,CheckMode);
                 case "ssh-start":
                 {
                     if(app.Link.SharingSsh)throw new InvalidOperationException("请先停止现有的 SSH 通道。");
                     var mac=await Devices.Verify(key);
                     if(mac.Platform!="macOS")throw new InvalidOperationException("请先选择同一账户下在线的 Mac。");
-                    string target=SshRoute.Check((args.GetProperty("target").GetString()??"").Trim());
-                    bool alias=args.TryGetProperty("alias",out var kind)&&kind.ValueKind==JsonValueKind.True;
-                    string login=SshCommand.Profile((args.GetProperty("login").GetString()??"").Trim(),alias);
+                    bool forward=args.TryGetProperty("forward",out var f)&&f.ValueKind==JsonValueKind.True;
+                    string? id=args.TryGetProperty("profile",out var stored)?stored.GetString():null;
+                    var saved=id==null?null:SshProfiles.Get(id).ForSession(forward);
+                    if(forward&&saved?.Forwards!=true)throw new InvalidDataException("此命令没有可选的转发设置。");
+                    string target=saved?.Address??SshRoute.Check((args.GetProperty("target").GetString()??"").Trim());
+                    bool alias=saved==null&&args.TryGetProperty("alias",out var kind)&&kind.ValueKind==JsonValueKind.True;
+                    string login=saved?.Login??SshCommand.Profile((args.GetProperty("login").GetString()??"").Trim(),alias);
+                    string server=saved==null||saved.Host==target?target:saved.Host+"（"+target+"）";
                     var path=SshRoute.Capture(target);
                     if(!Confirm("临时允许内网 SSH",
-                        "仅允许 "+mac.Name+"（"+mac.Address+"）经此电脑连接 "+target+":22 吗？\n\n"+
+                        "仅允许 "+mac.Name+"（"+mac.Address+"）经此电脑连接 "+server+":22 吗？\n\n"+
                         "Mac 使用 CakeNet 专用端口 2222。Windows 会通过当前内网直连这台服务器，即使已开启全部代理。服务器会看到这台 Windows 的内网地址。\n\n"+
-                        "请确认已获网络和服务器所有者授权。Mac 仍需自行验证主机并登录。最长 8 小时，可从托盘随时停止。"))return null;
+                        "请确认已获网络和服务器所有者授权。Mac 仍需自行验证主机并登录。最长 8 小时，可从托盘随时停止。"+ForwardNotice(saved)))return null;
                     mac=await Devices.Verify(key);
                     CheckMode();
                     if(!path.Current())throw new InvalidOperationException("内网路径已变化，请重新确认。");
-                    await app.ShareSsh(mac,path,login,alias);
+                    if(id!=null&&SshProfiles.Get(id).ForSession(forward)!=saved)throw new InvalidOperationException("SSH 命令已变化。");
+                    await app.ShareSsh(mac,path,login,alias,saved);
                     return await Links();
                 }
                 case "ssh-stop":

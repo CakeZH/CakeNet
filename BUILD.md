@@ -1,4 +1,4 @@
-# CakeNet 0.11.0-preview.1 开发与验证
+# CakeNet 0.11.0-preview.2 开发与验证
 
 Windows x64，[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 10.0.405（global.json 允许同功能带的新补丁），Microsoft Edge WebView2 运行时。首次构建需要 NuGet、GitHub、Go 官方下载与模块代理。构建脚本只在工作区解压 Go 1.27.5，不修改系统 PATH。程序自包含发布，固定的 Xray 归档、内核和 Wintun 二进制会校验散列并复核 Wintun 签名。
 
@@ -18,7 +18,7 @@ dotnet build FlowRoute.sln
 ```
 
 - 上面的第一条命令完成构建和常规检查，后续分组命令按需执行。带 --browser 的检查需要已安装 Chrome。--capture 会异步启动桌面应用，等待 work\qa\ui-result.txt 的最后一行出现 ALL PASSED 并检查时间戳。不要把该目录发到 GitHub。
-- -Stage 将程序、CakeNet-0.11.0-preview.1-win-x64.zip 和 SHA256SUMS.txt 写入 out\candidate\0.11.0-preview.1。不带 -Stage 时输出到 dist\0.11.0-preview.1。便携包采用明确的文件清单，只包含主程序、程序校验值、快速开始、手册、隐私与安全说明、原始许可和第三方声明。发布时使用版本标签生成源码包，避免混入本机资料。
+- -Stage 将程序、CakeNet-0.11.0-preview.2-win-x64.zip 和 SHA256SUMS.txt 写入 out\candidate\0.11.0-preview.2。不带 -Stage 时输出到 dist\0.11.0-preview.2。便携包采用明确的文件清单，只包含主程序、程序校验值、快速开始、手册、隐私与安全说明、原始许可和第三方声明。发布时使用版本标签生成源码包，避免混入本机资料。
 - [微软 .NET 支持周期](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)会变化。升级依赖时同步核对运行时版本、SHA-256、签名和第三方许可。
 - Release 构建把桌面程序的源码路径映射到固定的 `/_/FlowRoute`，Go 构建使用 `-trimpath`。使用相同版本的编译器和相同依赖在两个独立目录发布，可比较 CakeNet.exe 和 CakeNet.Link.exe 各自的 SHA-256。压缩包内的文件时间可能不同。
 - 默认检查只读取本机网络状态，连接本机回环服务。测试数据存放在 work\qa 中独立的随机目录。此目录可能含本机资料，请勿打包。
@@ -83,6 +83,10 @@ dotnet build FlowRoute.sln
 - `.\MeshCore\build.ps1 -Test` 在隔离网络中运行实际 WebSocket 客户端和模拟 Orca 服务器，测试双向二进制传输、无反向授权、未分享、错误进程、端口冲突、第三台同账户设备、撤销、身份改变和资源释放。Debug 的 --capture 在两种窗口宽度下检查按钮、默认关闭、引导、掩码和模拟状态，禁止触发实际通道和剪贴板。
 
 ### 内网 SSH
+
+- `SshProfile` 只接受单条 `ssh [选项] 用户名@主机`，解析受支持的选项 `-CAXY`，禁止附加命令和自定义选项。`SshProfiles` 以独立用途标记调用 [Windows 账户级 DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)，临时文件中也只有加密数据。浏览器只获得版本标识、选项、状态和掩码地址。已保存命令与当次内网访问授权分离。
+- `SshLookup` 仅处理用户明确发起并确认的查询。通过 [DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w) 限定完整域名、禁用后缀搜索、多播和 NetBT，保护期间追加 [DNS_QUERY_NO_WIRE_QUERY](https://learn.microsoft.com/en-us/windows/win32/dns/dns-constants)。只接受原问题对应的 A 或 CNAME 链中的唯一私有 IPv4，拒绝附加区、混合结果、循环和合成地址。用户确认后固定该地址。连接时仍执行原有物理路径检查。
+- `--ssh` 另测账号里的加号、命令注入拒绝、密文损坏、版本变化、无网络缓存查询、模拟 DNS 记录布局、仅在本次授权的 SSH 代理及 X11 转发选项。测试数据全部来自隔离目录，不读取真实 SSH 预设。
 
 - Windows 原生确认后复核 Mac 稳定 ID、账户、地址和物理路径。`MeshCore/ssh.go` 只在内置 tsnet 自身 IPv4 的 2222 端口监听，使用设备身份、来源地址、在线状态与 WhoIs 验证连接。检查客户端和服务器的 [SSH 2.0 标识行](https://www.rfc-editor.org/rfc/rfc4253.html#section-4.2)，随后仅转发字节。未实现 SSH 服务、登录或密钥保管。版本标识检查不能替代主机密钥和用户认证。使用者可在远端执行的操作由服务器授权决定。
 - `SshPipes` 使用当前用户专属的随机命名管道，双方核对进程 PID。授权与数据连接各用独立管道。`SshRoute` 限制单个 RFC 1918 字面地址、固定 TCP 22 和单一物理出口。先用 [IP_UNICAST_IF](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options) 固定接口，独占绑定源地址与临时端口，再提交申请。连接后重新检查，并在运行时定期复核。设备、地址、路由或保护状态异常会终止会话。每次最长 8 小时、最多 6 条并发连接。

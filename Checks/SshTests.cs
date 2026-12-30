@@ -31,6 +31,7 @@ internal static partial class Checks
     static async Task SshChecks()
     {
         SshGuardCases();
+        await SshProfileChecks();
         const long eightHours=8*60*60*1000;
         Assert(SshBroker.Remaining(0,0)==480&&SshBroker.Remaining(eightHours-1,0)==1&&
             SshBroker.Remaining(1000,eightHours)==0&&SshBroker.Remaining(eightHours,-86400000)==0,
@@ -51,7 +52,7 @@ internal static partial class Checks
             "SSH clipboard payload requests no history or cloud synchronization without touching the real clipboard");
         Invalid(()=>SshCommand.Profile("",true),"empty alias cannot be copied");
         Invalid(()=>SshCommand.Profile("192.168.1.1",true),"no substitute IP in alias field");
-        foreach(string bad in new[]{"-i","-oProxyCommand=x","user@host","a b","a\n","a;echo","$(whoami)","%ADMIN%","root|cmd",new string('x',49)})
+        foreach(string bad in new[]{"-i","-oProxyCommand=x","user@host","a b","a\n","a;echo","$(whoami)","%ADMIN%","root|cmd",new string('x',129)})
             Invalid(()=>SshCommand.User(bad),"reject unsafe SSH login");
         foreach(string bad in new[]{"10.1.2.3:22","10.2.1.0/24","127.0.0.1","10.0.0.255","192.168.12.0","224.0.0.1","169.254.169.254",
                 "100.64.0.1","100.100.100.100","198.18.254.1","198.19.19.1","::1","::ffff:10.0.0.1","172.15.255.254","172.32.0.1",

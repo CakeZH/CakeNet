@@ -6,7 +6,7 @@ CakeNet is a Windows x64 network manager with a Chinese interface. It can send d
 
 ## Quick start
 
-1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.11.0-preview.1-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
+1. Use the Windows x64 ZIP for your version and its matching `SHA256SUMS.txt`. The package for this guide is `CakeNet-0.11.0-preview.2-win-x64.zip`. GitHub's Source code downloads contain no executable. Compare the ZIP's SHA-256 with the matching entry before opening it. This checks file integrity only. The preview is unsigned. Keep system protections enabled.
 2. Extract the ZIP to a new folder. On Windows 10 or 11 x64, launch `CakeNet.exe` as a normal user. Install Microsoft's [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) for x64 if it is missing. The .NET runtime is included.
 3. Use **订阅地址** for a trusted HTTPS subscription, **分享链接** for share links, or **从 v2rayN 导入** to import supported local profiles read-only. After adding a subscription, open **订阅与分组** and press **更新** to fetch it. Select a node with **选用**.
 4. Under **分流规则**, choose **全部代理** to route ordinary public traffic through the node, or **按需代理** to select applications and site groups. The latter uses your local connection by default. **试试规则** previews a decision offline.
@@ -22,7 +22,9 @@ Direct connections can reveal your public IP. Cached connections, hidden hostnam
 
 Only use this feature with permission from the network and server owners. Windows needs a single Wi-Fi or Ethernet uplink with access to the server on TCP 22. The selected Mac must be online in the same personal Tailscale account and allowed to reach the embedded device on TCP 2222.
 
-1. Connect **内置 Tailscale** in **设备互联**. Under **内网 SSH**, choose **开启**. Select your Mac and enter the server's private IPv4 address. Choose **已有 SSH 别名** to use an existing Mac SSH alias, or **服务器用户名** to supply a login name.
+Under **内网 SSH**, **保存命令** saves one command such as `ssh -C team.member+role@ssh.example.org` encrypted for this Windows account. Saving does not trigger DNS or connect to the server. On the trusted network, click **获取内网地址** and confirm the single private IPv4 address. With the proxy on, only the Windows DNS cache is checked. Use **管理** to pin a verified IPv4 manually or delete the saved command. **复制原命令** copies the original direct command, including the requested flags.
+
+1. Connect **内置 Tailscale** in **设备互联**. Under **内网 SSH**, choose **开启**. With a saved destination, select your Mac and verify the server. Compression is retained if requested. SSH agent and X11 forwarding require a fresh opt-in for each session. Only enable these options on trusted servers. To connect manually, select **临时连接其他服务器** under **管理** if you already saved a command. Select your Mac and enter the server's private IPv4 address. Choose **已有 SSH 别名** to use an existing Mac SSH alias, or **服务器用户名** to supply a login name.
 2. Verify the device and destination, then confirm. Use **复制 SSH 命令** to copy the command. Transfer it privately to the selected Mac. Run it there and check the server's host key fingerprint through a trusted independent channel. SSH authentication and keys stay on the Mac. Windows needs no new SSH account or login service.
 3. Use **停止** or **停止内网 SSH** in the tray to disconnect. This authorization lasts at most eight hours and ends on exit. Recheck the destination before reconnecting after a network change.
 

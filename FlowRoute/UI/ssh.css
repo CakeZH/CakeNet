@@ -12,6 +12,13 @@
 .ssh-login{display:grid;grid-template-columns:144px minmax(0,1fr);gap:10px}
 .ssh-port{background:#f2f5fa;border:1px solid #e2e8f2;border-radius:9px;display:flex;align-items:center;padding:0 13px;flex:1;color:#526382;font-variant-numeric:tabular-nums}
 .ssh-choose small{font-weight:400;color:var(--muted);margin-left:6px}
-.ssh-private input{-webkit-text-security:disc}
+.ssh-private input[type=text]{-webkit-text-security:disc}
+.ssh-choose .ssh-stored{background:#f5f8fc;border-radius:11px;padding:13px 15px}
+.ssh-choose .ssh-stored strong{font-size:15px}
+.ssh-choose .ssh-stored small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.ssh-resolve p{margin-top:7px}
+.ssh-choose .field>.row{align-items:center}
+.ssh-choose #ssh-pin{width:0}
+.footer .btn.ssh-remove{color:var(--red)}
 @media(max-width:1010px){.ssh-panel{padding:14px 16px}.ssh-main{gap:9px}.ssh-main .actions{gap:6px}}
 @media(max-height:665px){.ssh-choose.stack{gap:11px}.ssh-panel{padding-block:11px}}

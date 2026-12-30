@@ -1,4 +1,4 @@
-# Third-party notices for CakeNet 0.11.0-preview.1
+# Third-party notices for CakeNet 0.11.0-preview.2
 
 The [CakeNet license](../LICENSE) applies to original project material. This distribution includes separately licensed software, notices, data and artwork. CakeNet's exclusion clause does not change the licenses of those components. The portable archive includes this notice folder and the project license.
 

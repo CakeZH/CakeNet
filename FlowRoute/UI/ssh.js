@@ -10,9 +10,12 @@ function sshTime(minutes){
   return h+' 小时'+(m?' '+m+' 分':'');
 }
 function sshPanel(p){
-  if(!p.embedded||p.state!=='running')return '';
+  if(!p.embedded||(p.state!=='running'&&!p.savedSsh))return '';
   const s=p.ssh,macs=sshMacs(p),active=!!s?.active;
   const mac=macs.find(n=>n.sshTarget);
+  const saved=p.savedSsh,pending=saved&&!saved.broken&&!saved.mask;
+  const state=active?tag(s.count?s.count+' 个连接':'等待 Mac 连接',s.count?'green':'blue'):
+    saved?tag(saved.broken?'无法读取':pending?'待解析':'已保存',saved.broken?'':'blue'):'';
   const messages={
     server:'服务器未回应 SSH。请检查服务器地址、端口 22 和实验室网络权限。',
     local:'本机通道未就绪，请检查网络或重新开启。',
@@ -25,16 +28,20 @@ function sshPanel(p){
   };
   const info=active
     ?(mac?mac.name+' → '+s.target+':22  ·  余 '+sshTime(s.minutes):'设备状态已变化，请刷新')
+    :saved?.broken?'请检查当前 Windows 账户，或删除后重新保存。'
+    :pending?'命令已加密保存。连接内网后获取地址。'
+    :saved?saved.mask+':22  ·  '+(macs.length?'已就绪，开启前核对设备和地址。':'等待同一账户的 Mac 上线。')
     :macs.length?'让自己的 Mac 通过这台电脑登录一台内网服务器。':'同一账户的 Mac 在线后，可以临时访问一台内网服务器。';
   const actions=active
     ?btn('复制 SSH 命令','copy','mesh-ssh-copy',mac?.key||'','mini',!mac)+btn('停止','unlink','mesh-ssh-stop',p.session,'mini')
-    :btn('开启','plus','mesh-ssh-open',p.session,'mini',!macs.length);
+    :btn(saved?'管理':'保存命令',saved?'settings-2':'square-terminal','mesh-ssh-manage',p.session,'mini')+
+      (pending?btn('获取内网地址','refresh-cw','mesh-ssh-lookup',p.session,'mini'):btn('开启','plus','mesh-ssh-open',p.session,'mini',!macs.length));
   return `<section class="card ssh-panel">
     <div class="ssh-main">
       ${plate('square-terminal',active?'teal':'',18)}
       <div class="grow">
         <div class="row ssh-title"><h2>内网 SSH</h2>
-          ${active?tag(s.count?s.count+' 个连接':'等待 Mac 连接',s.count?'green':'blue'):''}
+          ${state}
         </div>
         <p class="cut" title="${esc(info)}">${esc(info)}</p>
       </div>
@@ -49,12 +56,97 @@ function sshPrivate(value){
   const [a,b,c,d]=value.split('.').map(Number);
   return b<=255&&c<=255&&d>0&&d<255&&(a===10||a===172&&b>=16&&b<=31||a===192&&b===168);
 }
+function sshMacSelect(macs){return `<select id="ssh-mac">${macs.length>1?'<option value="">请选择一台 Mac</option>':''}${macs.map((n,i)=>`<option value="${esc(n.key)}">${esc(n.name)}${macs.length>1?' · '+(i+1):''}</option>`).join('')}</select>`}
+async function sshStart(request){
+  const next=await call('mesh/ssh-start',request);
+  if(!next)return;
+  dlg.close();await orcaUpdate(next);
+  $('.ssh-panel')?.scrollIntoView({block:'nearest'});
+  if(next.ssh?.active)toast('SSH 已开启。复制命令后，在选定的 Mac 上连接。');
+}
+async function sshSetting(p,action,values={}){
+  if(!p?.embedded||p.ssh?.active)throw Error('请先停止当前内网 SSH。');
+  const next=await call('mesh/ssh-'+action,{key:p.session,profile:p.savedSsh?.key||'',...values});
+  if(!next)return;
+  if(action==='original'){
+    const button=$('[data-go="mesh-ssh-original"]',dlg);
+    if(button){
+      button.innerHTML=ic('check',16)+'已复制';
+      setTimeout(()=>{if(button.isConnected)button.innerHTML=ic('copy',16)+'复制原命令'},2000);
+    }
+    return;
+  }
+  if(dlg.open)dlg.close();
+  await orcaUpdate(next);
+  $('.ssh-panel')?.scrollIntoView({block:'nearest'});
+  toast(action==='forget'?'已删除本机 SSH 命令。':action==='save'?'已加密保存。未执行命令。':'已保存内网地址。通道仍处于关闭状态。');
+}
+function sshManage(p){
+  const saved=p.savedSsh;
+  if(!saved){
+    modal('保存 SSH 命令',`<div class="stack ssh-choose">
+      <label class="field"><span>服务器登录命令</span>
+        <input id="ssh-raw" type="text" maxlength="512" autocomplete="off" spellcheck="false" placeholder="ssh -C user@ssh.example.org"></label>
+      <p>支持 -C、-A、-X、-Y 和默认端口 22。使用域名时，可以等连上内网再获取地址。</p>
+      ${tip('仅在当前 Windows 账户加密保存一条命令。不会执行、联网或开启 SSH。请勿粘贴密码或私钥。','','shield-check')}
+    </div>`,async()=>{
+      const command=$('#ssh-raw').value;
+      if(!command.trim())throw Error('请粘贴一条 SSH 登录命令。');
+      await sshSetting(p,'save',{command});
+    },'加密保存');
+    return;
+  }
+  const offline=data.status.active;
+  const lookup=offline?'代理已开启，仅检查 Windows DNS 缓存。首次获取可在内网关闭代理，保存后再开启。':
+    '连接内网后查询域名。核对地址后才会保存。';
+  modal('管理 SSH 命令',`<div class="stack ssh-choose">
+    ${saved.broken?tip('无法读取原账户保存的命令。确认不再需要后可删除。','warn','circle-alert'):`
+    <div class="ssh-stored between"><div class="pair grow"><strong>${saved.mask?esc(saved.mask)+':22':'待解析'}</strong>
+      <small>当前账户已加密保存${saved.flags?' · -'+esc(saved.flags):''}</small></div>
+      ${btn('复制原命令','copy','mesh-ssh-original','','mini')}</div>
+    ${saved.domain?`<div class="ssh-resolve"><div class="between"><strong>服务器地址</strong>
+      ${btn(saved.mask?'重新获取':'获取内网地址','refresh-cw','mesh-ssh-lookup','','mini')}</div>
+      <p>${esc(lookup)}</p></div>
+      <div class="field"><label for="ssh-pin">或填写已核实的内网 IPv4</label>
+        <div class="row"><input id="ssh-pin" class="grow" type="text" maxlength="15" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="例如 192.168.12.34">
+        ${btn('保存地址','','mesh-ssh-pin','','mini')}</div></div>`:''}
+    <p>原命令用于直接登录。通过 CakeNet 连接，请在开启通道后复制 SSH 命令。</p>`}
+    ${sshMacs(p).length?btn('临时连接其他服务器','plus','mesh-ssh-manual','','plain mini'):''}
+  </div>`,null,'完成','primary',`<div class="grow">${btn('删除命令','trash-2','mesh-ssh-forget','','mini plain ssh-remove')}</div>`);
+  $('#ssh-pin')?.addEventListener('keydown',event=>{
+    if(event.key==='Enter'){
+      event.preventDefault();
+      $('[data-go="mesh-ssh-pin"]',dlg)?.click();
+    }
+  });
+}
+function sshChooseSaved(p){
+  const macs=sshMacs(p),saved=p.savedSsh;
+  if(!macs.length||p.ssh?.active||!saved?.mask)throw Error('请先获取内网地址并选择在线的 Mac。');
+  const flags=saved.flags||'',forward=flags.replace('C','');
+  const risk=[flags.includes('A')?'远端可能借用 Mac 的 SSH 身份进行认证。':'',/[XY]/.test(flags)?'远端可能访问 X11 图形会话和输入。':''].join('');
+  modal('开启内网 SSH',`<div class="stack ssh-choose">
+    <div class="ssh-stored row">${plate('square-terminal','teal',20)}
+      <div class="pair grow"><strong>${esc(saved.mask)}:22</strong><small>已保存的命令 · ${flags.includes('C')?'启用压缩':'使用 Mac 登录配置'}</small></div></div>
+    <label class="field"><span>允许哪台 Mac 连接</span>
+      ${sshMacSelect(macs)}
+    </label>
+    ${forward?`<label class="orca-check"><input id="ssh-forward" type="checkbox">
+      <span class="pair grow"><strong>本次沿用转发选项 -${esc(forward)}</strong><small>默认关闭。${esc(risk)}</small></span></label>`:''}
+    ${tip('请核对获准访问的设备和服务器。目标始终走本机内网，授权最长 8 小时。','','shield-check')}
+  </div>`,async()=>{
+    const key=$('#ssh-mac').value;
+    if(!macs.some(n=>n.key===key))throw Error('请选择一台 Mac。');
+    await sshStart({key,profile:saved.key,forward:!!$('#ssh-forward')?.checked});
+  },'核对并开启');
+  $('#ssh-mac').focus();
+}
 function sshChoose(p){
   const macs=sshMacs(p);
   if(!macs.length||p.ssh?.active)throw Error('请刷新后选择在线的 Mac。');
   modal('开启内网 SSH',`<div class="stack ssh-choose">
     <label class="field"><span>允许哪台 Mac 连接</span>
-      <select id="ssh-mac">${macs.length>1?'<option value="">请选择一台 Mac</option>':''}${macs.map((n,i)=>`<option value="${esc(n.key)}">${esc(n.name)}${macs.length>1?' · '+(i+1):''}</option>`).join('')}</select>
+      ${sshMacSelect(macs)}
     </label>
     <div class="ssh-fields">
       <label class="field"><span>服务器的内网 IPv4</span><input id="ssh-host" type="text" inputmode="decimal" maxlength="15" placeholder="例如 192.168.12.34" autocomplete="off" spellcheck="false"></label>
@@ -62,7 +154,7 @@ function sshChoose(p){
     </div>
     <div class="field"><span>Mac 登录方式</span><div class="ssh-login">
       <select id="ssh-kind" aria-label="登录方式"><option value="user">服务器用户名</option><option value="alias">已有 SSH 别名</option></select>
-      <input id="ssh-user" aria-label="服务器用户名或已有 SSH 别名" type="text" maxlength="48" placeholder="选填，默认用 Mac 用户名" autocomplete="off" spellcheck="false">
+      <input id="ssh-user" aria-label="服务器用户名或已有 SSH 别名" type="text" maxlength="128" placeholder="选填，默认用 Mac 用户名" autocomplete="off" spellcheck="false">
     </div></div>
     <p id="ssh-about">密钥留在 Mac。若平时用 SSH 别名登录，请选「已有 SSH 别名」沿用原来的密钥配置。</p>
     ${tip('请先确认获准访问。仅此服务器走本机内网，开启代理时也一样。8 小时后自动停止，退出即关闭。','','shield-check')}
@@ -72,12 +164,8 @@ function sshChoose(p){
     if(!macs.some(n=>n.key===key))throw Error('请选择一台 Mac。');
     if(!sshPrivate(target))throw Error('请填写完整的内网 IPv4 地址，如 192.168.12.34。');
     if(alias&&(!login||/^\d+(\.\d+){3}$/.test(login)))throw Error('请填写 Mac 端 SSH 别名。');
-    if(login&&!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}$/.test(login))throw Error('请检查用户名或别名，勿粘贴密码、密钥或整条命令。');
-    const next=await call('mesh/ssh-start',{key,target,login,alias});
-    if(!next)return;
-    dlg.close();await orcaUpdate(next);
-    $('.ssh-panel')?.scrollIntoView({block:'nearest'});
-    if(next.ssh?.active)toast('SSH 已开启。复制命令后，在选定的 Mac 上连接。');
+    if(login&&!/^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/.test(login))throw Error('请检查用户名或别名，勿粘贴密码、密钥或整条命令。');
+    await sshStart({key,target,login,alias});
   },'核对并开启');
   $('#ssh-kind').addEventListener('change',()=>{
     const alias=$('#ssh-kind').value==='alias',entry=$('#ssh-user');
@@ -89,13 +177,21 @@ function sshChoose(p){
 }
 async function sshGo(action,key,button){
   const p=meshUI.page;
+  if(action==='manage')return sshManage(p);
+  if(action==='manual')return sshChoose(p);
+  if(['lookup','original','forget'].includes(action))return sshSetting(p,action);
+  if(action==='pin'){
+    const address=$('#ssh-pin').value.trim();
+    if(!sshPrivate(address))throw Error('请填写完整的内网 IPv4 地址。');
+    return sshSetting(p,'pin',{address});
+  }
   if(action==='stop'){
     const next=await meshCall('ssh-stop',key);
     if(next){await orcaUpdate(next);toast('内网 SSH 已停止。')}
     return;
   }
   if(!p?.embedded||!p.running||!p.self?.online)throw Error('请连接内置 Tailscale。');
-  if(action==='open')return sshChoose(p);
+  if(action==='open')return p.savedSsh?.mask?sshChooseSaved(p):sshChoose(p);
   if(action==='copy'){
     if(!p.ssh?.active||!sshMacs(p).some(n=>n.sshTarget&&n.key===key))throw Error('请刷新后再复制。');
     if(await meshCall('ssh-command',key)){
