@@ -41,7 +41,7 @@ internal static partial class Checks
             pid=child.Id;
             var reply=child.Call(new{op="probe"});
             Assert(child.Alive&&reply.GetProperty("version").GetString()=="1"&&!reply.GetProperty("running").GetBoolean()&&
-                reply.GetProperty("protocol").GetInt32()==2&&reply.GetProperty("orca").GetBoolean()&&reply.GetProperty("ssh").GetBoolean()&&reply.GetProperty("web").GetBoolean()&&reply.GetProperty("directOnly").GetBoolean(),
+                reply.GetProperty("protocol").GetInt32()==2&&reply.GetProperty("orca").GetBoolean()&&reply.GetProperty("ssh").GetBoolean()&&reply.GetProperty("web").GetBoolean()&&!reply.GetProperty("directOnly").GetBoolean()&&reply.GetProperty("zrok").GetBoolean(),
                 "private helper handshake with embedded Orca and SSH support, still offline");
             foreach(string command in new[]{"orcaStart","orcaStop","sshStart","sshStop","connect","webStart","webOpen","card"})
             {

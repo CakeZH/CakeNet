@@ -164,8 +164,12 @@ func (n *Node) local() []Item {
 	return out
 }
 func (n *Node) pick() *session {
-	if s := n.routes["direct"]; s != nil && !s.mux.IsClosed() && s.ctx.Err() == nil && time.Since(s.checked) < 15*time.Second {
-		return s
+	// Prefer direct for new streams. Existing streams keep their original
+	// authenticated session and are never replayed during a path change.
+	for _, kind := range []string{"direct", "zrok"} {
+		if s := n.routes[kind]; s != nil && !s.mux.IsClosed() && s.ctx.Err() == nil && time.Since(s.checked) < 15*time.Second {
+			return s
+		}
 	}
 	return nil
 }
@@ -341,10 +345,10 @@ func (n *Node) Present(kind string) bool {
 	return s != nil && s.ctx.Err() == nil && !s.mux.IsClosed() && time.Since(s.checked) < 15*time.Second
 }
 
-// Attach accepts one mutually authenticated direct path only.
+// Attach authenticates both transports with the same pinned pair.
 func (n *Node) Attach(ctx context.Context, raw net.Conn, kind string) error {
 	defer raw.Close()
-	if kind != "direct" {
+	if kind != "direct" && kind != "zrok" {
 		return Err
 	}
 	ctx, cancel := context.WithCancel(ctx)

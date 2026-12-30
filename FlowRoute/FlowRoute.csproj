@@ -10,7 +10,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>CakeNet</AssemblyName>
     <RootNamespace>FlowRoute</RootNamespace>
-    <Version>0.14.0-preview.1</Version>
+    <Version>0.15.0-preview.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>

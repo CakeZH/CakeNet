@@ -181,6 +181,16 @@ async function panel(url,card){
   await p.evaluate(()=>{draw({...state,view:{...state.view,remote:[{id:'x',kind:'web',origin:'<svg onload=bad()>'}]}})});
   assert.equal(await p.locator('#remote svg').count(),0);
   await click('connect');await status('已配对');
+  await p.click('#relayLabel');
+  await p.fill('#relayKey','zrok2 enable sample_account_for_qa');
+  await click('relaySave');
+  await p.waitForFunction(()=>document.querySelector('#relayLabel').textContent.includes('已启用'));
+  assert.equal(await p.inputValue('#relayKey'),'');
+  assert.equal(await p.evaluate(()=>JSON.stringify(state).includes('sample_account_for_qa')),false);
+  await p.click('#relayLabel');await click('relayReset');
+  await p.waitForFunction(()=>document.querySelector('#relayLabel').textContent.includes('设置'));
+  await p.evaluate(()=>draw({...state,connecting:true,relay:'connected',view:{...state.view,route:'zrok'}}));
+  await status('zrok 中继');await p.evaluate(async()=>draw(await run('status')));
   await click('connect');await status('已直连');
   await nav('home');await p.click('#power');await ready('#powerState','代理已关闭');
   await nav('rules');await ctrl('strict');await p.waitForSelector('#splitPanel',{state:'hidden'});

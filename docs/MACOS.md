@@ -1,4 +1,4 @@
-# CakeNet for Mac · 0.14.0-preview.1
+# CakeNet for Mac · 0.15.0-preview.1
 
 这版可以在 Mac 上管理自己的节点与订阅、测速、设置分流、开关代理、检查出口，也能与 Windows 配对互联。只开代理不需要 Windows，单独互联也不需要节点。应用不提供免费线路或账号。
 
@@ -6,20 +6,20 @@
 
 ## 下载与升级
 
-1. 从 [v0.14.0-preview.1 发布页](https://github.com/CakeZH/CakeNet/releases/tag/v0.14.0-preview.1) 取 [Mac 通用包](https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-macOS-universal.zip) 和 [SHA256SUMS.txt](https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/SHA256SUMS.txt)。支持 macOS 13 及以上，Apple 芯片和 Intel。GitHub 的 Source code 压缩包只含源码。
+1. 从 [v0.15.0-preview.1 发布页](https://github.com/CakeZH/CakeNet/releases/tag/v0.15.0-preview.1) 取 [Mac 通用包](https://github.com/CakeZH/CakeNet/releases/download/v0.15.0-preview.1/CakeNet-0.15.0-preview.1-macOS-universal.zip) 和 [SHA256SUMS.txt](https://github.com/CakeZH/CakeNet/releases/download/v0.15.0-preview.1/SHA256SUMS.txt)。支持 macOS 13 及以上，Apple 芯片和 Intel。GitHub 的 Source code 压缩包只含源码。
 2. 若两个文件都在下载文件夹，在终端运行下方命令。应看到同名 ZIP 和 `OK`。没有输出或校验不一致时请停止。校验只能核对文件完整性。
 
 ```sh
-cd "$HOME/Downloads" && grep -F '  CakeNet-0.14.0-preview.1-macOS-universal.zip' SHA256SUMS.txt | shasum -a 256 -c -
+cd "$HOME/Downloads" && grep -F '  CakeNet-0.15.0-preview.1-macOS-universal.zip' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 3. 从菜单栏退出旧 CakeNet，保留旧版压缩包。将解压出的 `CakeNet.app` 整体拖进「应用程序」，再打开。请按组织要求核实程序来源。若系统阻止运行，参阅 [Apple 安全提示](https://support.apple.com/zh-cn/102445)，不要关闭系统防护。
-4. 仍使用原有设备身份、钥匙串名称和直连协议。0.12 与 0.13 的配对可以沿用，升级不会自动开启代理、互联或共享。首次打开可能要求访问登录钥匙串或本地网络。只对核实过的应用授权。
+4. 仍使用原有设备身份、钥匙串名称和直连协议。0.12 至 0.14 的配对可以沿用，升级不会自动开启代理、互联或共享。首次打开可能要求访问登录钥匙串或本地网络。只对核实过的应用授权。
 5. 浏览器打开本机控制页。关闭标签页后程序继续运行。菜单栏可重新打开、关闭代理或退出。控制页链接含单次凭据，请勿转发。重新打开会使上一个会话失效。
 
 ## 已有 Windows 节点和订阅
 
-两端都升级到 0.14，在「设备互联」点「开始直连」。Windows 点「发送到 Mac」并核对 Mac 指纹。在 Mac 控制页点「查看请求」，核对发送方指纹和记录数，在两分钟内点「确认合并」。完成后点「查看节点」，继续下面第 3 步。只接收节点不需要管理员权限或另外安装代理客户端。
+两端都升级到 0.15，在「设备互联」点「开始直连」或「开始连接」。Windows 点「发送到 Mac」并核对 Mac 指纹。在 Mac 控制页点「查看请求」，核对发送方指纹和记录数，在两分钟内点「确认合并」。完成后点「查看节点」，继续下面第 3 步。只接收节点不需要管理员权限或另外安装代理客户端。
 
 接收可与启用了设备直连的按需代理并用。不会自动切换节点、更新订阅或改变分流。新记录在本机加密保存，解除配对后仍然保留。重复导入保留 Mac 的现有记录和选择。详见[合并范围、去重与故障处理](DIRECT.md#从-windows-发送节点与订阅到-mac)。
 
@@ -38,7 +38,7 @@ cd "$HOME/Downloads" && grep -F '  CakeNet-0.14.0-preview.1-macOS-universal.zip'
 - **按需代理**　推荐 Orca 与内置 AI、Google、YouTube、ChatGPT 与 OpenAI。其余被识别的应用默认直连。阻止优先，然后是自定义应用、应用预设、自定义域名、IP 网段和网站预设。应用选择器可选择整个 `.app`，包内的辅助程序也会匹配。进程名区分大小写。域名只匹配自身，`*.example.com` 匹配子域名。规则作用于进入隧道的新连接，授权应用走本地会覆盖其网站预设。无法识别进程时默认使用节点。
 - **节点**　列表支持搜索、按协议与分组筛选、收藏、批量整理和临时显示地址。点名称可校验配置或改别名。手动节点可以替换链接、编辑连接和移动分组。复制分享链接会把凭据放入剪贴板，系统同步或历史可能保留副本。单次最多 5 MB、5000 条。支持常见 VMess、VLESS、Trojan、Shadowsocks、SOCKS5，HTTP 可手动填写。拒绝原始内核配置、特殊插件和关闭证书验证的链接。
 - **订阅与分组**　可设 User-Agent、手动或定时更新、是否通过已选节点下载及前置和落地节点。默认不定时更新。定时更新只在 CakeNet 运行、空闲且代理关闭时执行。代理链只允许引用其他没有代理链的分组。空响应、跨来源跳转、解析或校验失败都会保留原列表。节点大幅减少时手动更新需确认，自动更新保留原列表。消失的收藏、已选和被引用节点会保留。
-- **设备互联**　从「设备互联」打开配对和共享设置。Windows 需要能直接访问这台 Mac 的 TCP 48531。无中继，不共享整段内网。互访网站需要安装在 `/Applications` 且通过系统签名检查的 Chrome、Edge、Brave 或 Chromium。仅用代理和管理节点不要求安装这些浏览器。详见[两台电脑互访网页、Orca 和 SSH](DIRECT.md)。
+- **设备互联**　从「设备互联」打开配对和共享设置。默认直连到这台 Mac 的 TCP 48531。异地使用可在互联断开时展开「跨网络连接」，按[中继指南](DIRECT.md#跨网络连接)设置同一个 zrok 账号。仅共享已授权服务。互访网站需要安装在 `/Applications` 且通过系统签名检查的 Chrome、Edge、Brave 或 Chromium。仅用代理和管理节点不要求安装这些浏览器。详见[两台电脑互访网页、Orca 和 SSH](DIRECT.md)。
 - **偏好设置**　可以更换控制页图标和进行本机自检。自检不会访问节点或上传诊断。访达里的应用图标保持墨白。
 
 ## 保护范围与恢复

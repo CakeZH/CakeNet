@@ -11,8 +11,9 @@ import (
 type Dial func(context.Context) (net.Conn, error)
 type Listen func(context.Context) (net.Listener, error)
 type Paths struct {
-	Direct Dial
-	Listen Listen
+	Direct   Dial
+	Listen   Listen
+	Fallback func(context.Context, *Node)
 }
 type Network struct {
 	cancel context.CancelFunc
@@ -79,6 +80,9 @@ func (n *Node) Network(p Paths) *Network {
 				}
 			}
 		})
+	}
+	if p.Fallback != nil {
+		r.wg.Go(func() { p.Fallback(ctx, n) })
 	}
 	return r
 }

@@ -12,9 +12,9 @@ internal static partial class Checks
         public Task<MeshPing> Ping(string key)=>Task.FromResult(new MeshPing("direct",15));
     }
     private static MeshSnapshot PairStatus(bool ssh=false,bool orca=false,bool online=true,string? other=null,string origin="https://wiki.example.test",
-        string siteId=SiteKey,string route="direct",string address="192.168.12.45")
+        string siteId=SiteKey,string route="direct",string address="192.168.12.45",string relay="off")
     {
-        var data=JsonSerializer.SerializeToElement(new{self=PairSelf,peer=other??PairPeer,paired=true,connecting=true,address,
+        var data=JsonSerializer.SerializeToElement(new{self=PairSelf,peer=other??PairPeer,paired=true,connecting=true,address,relay,
             view=new{route=online?route:"",ms=15,local=Array.Empty<object>(),remote=new[]{new{kind="web",id=siteId,origin}}},
             windows=Array.Empty<string>(),macWaiting=false,ssh=ssh?new{active=true,count=2,issue=""}:null,
             orca=orca?new{active=true,shared=true,ready=true,fromMac=true,toMac=true,issue=""}:null},Data.Json);
@@ -78,7 +78,9 @@ internal static partial class Checks
         client.Current=state;await manager.Load();await Rejected("selection expires on refresh");
         Invalid(()=>PairStatus(other:PairSelf),"device may never grant access to itself");
         Invalid(()=>PairStatus(other:"abc"),"require a full SHA-256 peer identifier");
-        Invalid(()=>PairStatus(route:"relay"),"no relayed mode");
+        Invalid(()=>PairStatus(route:"relay"),"unrecognized relay types denied");
+        Invalid(()=>PairStatus(route:"zrok"),"unconfigured relay denied");
+        Assert(PairStatus(route:"zrok",relay:"connected") is {Connected:true,Route:"zrok",RemoteSites.Length:1},"zrok relay keeps authorized site");
         Invalid(()=>PairStatus(siteId:"../../bad"),"malformed site token");
         Assert(PairStatus(origin:"https://127.0.0.1").RemoteSites.Length==0,"ignore unapproved loopback site");
         Assert(PairStatus(online:false).RemoteSites.Length==0,"do not reopen sites from a stale inventory");

@@ -81,6 +81,12 @@
    <button id="toggle" class="solid" data-act="connect">开始直连</button>
   </div>
  </div>
+ <details id="relayBox" hidden><summary id="relayLabel">设置 zrok 备用中继</summary>
+  <p>在 myzrok.io 的 zrok 控制台打开 Getting Started Wizard，复制第 2 步。两端使用同一账号，优先直连，失败时经私有中继连接。</p>
+  <small>令牌可管理账号，仅在本机登录钥匙串保存。zrok 能看到连接地址、时间与流量大小，内容由配对设备加密。</small>
+  <div class="line"><input id="relayKey" type="password" autocomplete="off" spellcheck="false" maxlength="300" aria-label="zrok 账号令牌" placeholder="zrok2 enable …"><button data-act="relaySave">保存中继</button></div>
+  <button id="relayReset" data-act="relayReset" class="text danger" hidden>移除令牌，只用直连</button>
+ </details>
  <div id="identity">
  <div class="line"><label>Mac 指纹</label><code id="finger"></code></div>
  <div class="line"><label for="nic">接收连接的本机地址</label><select id="nic"></select></div>
@@ -116,7 +122,7 @@
 <details><summary>直连条件和使用方法</summary>
  <p>两端使用 0.14 或更高版本时，在 Windows 的「设备互联」点「发送到 Mac」，再在此确认合并。只添加新节点和分组。已有节点及订阅设置保留，新订阅默认手动更新。</p>
  <p>先复制两台电脑的配对码并交给对方，核对指纹后分别连接。由 Windows 主动连接这台 Mac 的 TCP 48531 端口。只能在你有权使用的网络中操作。</p>
- <p>同一局域网通常可直接使用。跨网络需要 Windows 能直接到达 Mac。CakeNet 不自动修改路由器或系统防火墙，也没有中继。Windows 开代理时，请选「按需代理」并打开「设备直连」。</p>
+ <p>同一局域网通常可直接使用。跨网络可在两台设备上断开互联，设置 zrok 中继后开始连接，无需开放公网端口。Windows 开代理时，请选「按需代理」并打开「设备直连」。</p>
  <p>只分享允许对方访问的网站。登录信息由网站处理。跳转到其他域名会被拦截。需要同时开启 Mac 代理时，请使用「按需代理」并允许设备直连。</p>
  <p>关闭标签页后，已开启的共享会继续。点菜单栏中的 CakeNet 可以回到这里。点右上角「退出 CakeNet」结束互联。</p>
 </details>
@@ -131,7 +137,7 @@
  <section><h2>应用图标</h2><div class="icons" id="icons"></div><small>更新控制页和标签页。访达中的应用固定使用墨白。</small></section>
  <section><div class="line"><h2>本机自检</h2><button data-do="inspect">开始检查</button></div><p>检查钥匙串对应的节点库、内核与系统代理。只检查这台 Mac，不更新订阅，不发送测试流量。</p><div id="report" role="status"></div></section>
  <section><h2>如何使用</h2><p>在节点与订阅添加节点并选用，再到网络连接开启代理。需要同时互联时，请用按需代理并允许设备直连。代理停用时，Mac 恢复原有网络设置。</p><small>关闭标签页会保留运行中的代理和共享。可从菜单栏重新打开、关闭代理或退出 CakeNet。</small></section>
- <small>CakeNet 0.14.0-preview.1 · Xray 26.12.22 · 不使用 Tailscale</small>
+ <small>CakeNet 0.15.0-preview.1 · Xray 26.12.22 · 不使用 Tailscale</small>
 </div>
 </main>
 <dialog id="web"><h2>共享一个内网站点</h2>

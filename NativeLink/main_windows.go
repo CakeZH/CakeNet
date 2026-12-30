@@ -51,6 +51,9 @@ func (m *service) paths(q request) (link.Paths, *lease, error) {
 	}
 	ip := m.cfg.Endpoint
 	if trust.PrivateIP(ip) {
+		if m.cfg.Relay != "" && q.Broker == "" {
+			return link.Paths{}, nil, nil
+		}
 		dial, l, e := broker(q.Broker, 0)
 		if e != nil {
 			return link.Paths{}, nil, e

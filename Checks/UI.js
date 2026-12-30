@@ -23,7 +23,7 @@ try{
   assert("only one power switch and no old mode controls",$$('[role=switch]').length===1&&!$('[data-go="system"],[data-go="device-info"],[data-go="launch"]'));
   assert("CakeNet name and icon on the sidebar",document.title==='CakeNet'&&$('.logo strong').textContent==='CakeNet'&&$('.logo img').naturalWidth>0);
   const original=clone();
-  assert("current preview version shown without build metadata",data.version==='0.14.0-preview.1');
+  assert("current preview version shown without build metadata",data.version==='0.15.0-preview.1');
   assert('first run offers three empty-profile entry points without forcing sign-in',$$('[data-go=begin]').length===3&&view.innerText.includes('不附带节点')&&view.innerText.includes('设备互联'));
   data.deviceBlock=null;data.otherVpn=false;render();await layout('fresh start');await shot('welcome');
   await click('guide');assert('plain language guide',dlg.open&&dlg.textContent.includes('选一个节点'));dlg.close();
@@ -39,8 +39,15 @@ try{
   await click('page','mesh');await layout('device interconnect');
   assert('one Mac and two separate website lists',!!$('.direct-device')&&$$('.site-list').length===2&&$$('[data-go=mesh-web-open]').length===1);
   assert('private addresses and fingerprints concealed until management',!view.innerText.includes('192.168.1.48')&&!view.innerText.includes('974003'));
-  assert('no external account or relay controls',!view.innerText.includes('Tailscale')&&!$('[data-go=mesh-auth]')&&!$('[data-go=mesh-source]'));
+  assert('no legacy Tailscale controls',!view.innerText.includes('Tailscale')&&!$('[data-go=mesh-auth]')&&!$('[data-go=mesh-source]'));
   await click('mesh-ping');assert('direct connection latency',view.innerText.includes('已直连 · 18 ms'));
+  {const before=meshUI.page;
+   meshUI.page={...before,route:'zrok',relay:'connected'};render();
+   assert('relay status and paired permissions',view.innerText.includes('zrok 中继')&&!!$('[data-go=mesh-library-send]'));
+   meshUI.page={...before,connecting:false,relay:'off',self:{...before.self,online:false}};render();
+   await click('mesh-zrok');assert('account token is masked',dlg.open&&$('#relay-key').type==='password');
+   dlg.close();meshUI.page=before;render();
+  }
   $('#toast').hidden=true;await shot('mesh');
   {
     const keep=meshUI.page,lib=data.library;

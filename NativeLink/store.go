@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cakenet.local/link/internal/relay"
 	"cakenet.local/link/internal/trust"
 	"errors"
 	"net/netip"
@@ -12,15 +13,20 @@ const maxState = 16 << 10
 
 var badState = errors.New("private pair storage unavailable")
 
-// Only these three items can survive a restart. Services, cookies, PINs,
+// Pair, optional relay account and a cleanup receipt only. Services, cookies, PINs,
 // URLs, SSH credentials and all listener permissions stay out of this file.
 type settings struct {
 	Identity trust.Identity
 	Peer     []byte
 	Endpoint string
+	Relay    string `json:",omitempty"`
+	Pending  string `json:",omitempty"`
 }
 
 func (s settings) valid() bool {
+	if s.Relay != "" && (len(s.Peer) == 0 || relay.Token(s.Relay) != s.Relay) || s.Pending != "" && (s.Relay == "" || len(s.Pending) > 160) {
+		return false
+	}
 	if _, e := s.Identity.TLS(trust.Device); e != nil {
 		return false
 	}

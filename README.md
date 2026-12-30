@@ -4,14 +4,14 @@
 
 <p align="center">按应用和网站分流，让自己的两台电脑互访获准的内网页面。</p>
 <p align="center"><b>Windows x64 与 macOS</b>　·　中文界面　·　开发预览版　·　源码可见</p>
-<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.14.0-preview.1/CakeNet-0.14.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.14.0-preview.1">预览版说明与校验值</a></p>
+<p align="center"><a href="https://github.com/CakeZH/CakeNet/releases/download/v0.15.0-preview.1/CakeNet-0.15.0-preview.1-macOS-universal.zip"><b>下载 Mac 通用版</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/download/v0.15.0-preview.1/CakeNet-0.15.0-preview.1-win-x64.zip"><b>下载 Windows x64</b></a>　·　<a href="https://github.com/CakeZH/CakeNet/releases/tag/v0.15.0-preview.1">预览版说明与校验值</a></p>
 <p align="center"><a href="docs/MACOS.md">Mac 安装</a>　·　<a href="docs/GUIDE.md">Windows 手册</a>　·　<a href="docs/DIRECT.md">两台电脑配对</a>　·　<a href="PRIVACY.md">数据与联网</a>　·　<a href="docs/ENGLISH.md">English</a></p>
 
 ![CakeNet 分流规则，两列开关分别选择应用和网站](docs/images/rules.png)
 
 Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代理、按应用和网站分流。在两台电脑上还可单独启用互联。**程序不提供代理服务器、免费节点、订阅或共享账号。** 截图使用演示数据。
 
-> **v0.14.0-preview.1** 支持从 Windows 发起一次加密直连传送，Mac 确认后合并节点和订阅。Mac 通用包面向 macOS 13 及以上，在 Windows 交叉构建，尚未经过 Apple Developer ID 签名、公证或 Mac 真机验收。请先在非关键环境试用。可以沿用 0.12 和 [0.13](https://github.com/CakeZH/CakeNet/releases/tag/v0.13.0-preview.1) 的配对。传送节点需要两端都升级至 0.14。[构建说明](BUILD.md)
+> **v0.15.0-preview.1** 新加入可选的 **zrok 私有中继**。两端配置后先试直连，跨网络无法直达时自动中继。无需另外安装客户端。Mac 通用包面向 macOS 13 及以上，在 Windows 交叉构建，尚未经过 Apple Developer ID 签名、公证或 Mac 真机验收。请先在非关键环境试用。沿用 0.12 至 0.14 的配对。备用中继需要两端均升级至 0.15。[构建说明](BUILD.md)
 
 ## 第一次使用
 
@@ -21,7 +21,7 @@ Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代�
 
 | 我想做什么 | 在哪里设置 |
 | --- | --- |
-| 将 Windows 节点带到 Mac | 两端在「设备互联」开始直连。Windows 点「发送到 Mac」，Mac 在两分钟内「确认合并」。[查看传送步骤](docs/DIRECT.md#从-windows-发送节点与订阅到-mac) |
+| 将 Windows 节点带到 Mac | 两端在「设备互联」建立连接。Windows 点「发送到 Mac」，Mac 在两分钟内「确认合并」。[查看传送步骤](docs/DIRECT.md#从-windows-发送节点与订阅到-mac) |
 | 已经在用 v2rayN | Windows 首页 → 从 v2rayN 导入。Mac 节点与订阅 → 添加节点 → v2rayN。使用只读方式，导入前请先退出原客户端。 |
 | 有订阅或分享链接 | 节点与订阅 → 添加节点，选择订阅网址或分享链接，按需更新。可一键测延迟，选用节点后回到「网络连接」开启代理。 |
 | 只代理几个网站 | 分流规则 → 按需代理。勾选网站即可，给整个浏览器添加规则会影响它打开的所有网页。 |
@@ -36,7 +36,7 @@ Windows 和 Mac 均可独立管理节点、更新订阅、测延迟、开关代�
 在软件包目录运行下方命令，将结果与可信来源提供的 `SHA256SUMS.txt` 中同名文件的值逐字比对。如果不一致，请勿运行。校验值用于核对文件完整性，不能代替签名。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.14.0-preview.1-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.15.0-preview.1-win-x64.zip'
 ```
 
 预览版尚未进行代码签名。遇到系统警告，请先核实来源。无需关闭 SmartScreen、防病毒软件或 Windows 防火墙。
@@ -60,7 +60,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.14.0-preview.1-win-x64.
 
 截图来自真实控制页的模拟浏览器测试。详见 [Mac 安装和使用说明](docs/MACOS.md)。
 
-## Windows 与 Mac 直连
+## Windows 与 Mac 互联
+
+**异地互联**　开启前在两台电脑的「设备互联」里分别保存同一个 zrok 账号的启用命令。两端点「开始连接」，看到「已直连」或「zrok 中继」后再选择共享项目。账号令牌能管理整个账号，请只在自己的电脑上输入。[配置与移除中继](docs/DIRECT.md#跨网络连接)
 
 **一次传送节点和订阅。** 在两端的「设备互联」核对指纹。Windows 发起，Mac 同意后取得节点密码和完整订阅网址。新订阅默认手动更新。同组相同节点会跳过，当前连接、已有别名和收藏保持不变。后续增删不会自动同步。仅向自己信任且获准使用这些凭据的设备发送。
 
@@ -76,7 +78,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CakeNet-0.14.0-preview.1-win-x64.
 控制页截图来自本地浏览器测试，使用模拟设备。Mac 的菜单栏、钥匙串和本地网络权限仍待真机验证。
 </details>
 
-1. 两台电脑交换公钥配对码，核对指纹。Windows 需要能到达 Mac 的 TCP 48531。受限网络可能无法连接。没有中继或自动端口映射。
+1. 两台电脑交换公钥配对码，核对指纹。默认只尝试从 Windows 直达 Mac 的 TCP 48531。可选中继不改变原有设备认证和服务授权。
 2. 由能正常访问内网的一侧添加获准的网站。另一侧点「打开网页」并在独立窗口用自己的账号登录。可以双向同时使用。每次只允许指定协议、主机和端口下的所有路径，最长 8 小时。
 3. 需要与代理并用时，在开启代理的设备上选「按需代理」，允许设备直连。「全部代理」会暂停互联。
 

@@ -77,7 +77,7 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
             foreach(var site in sites.ToArray())
                 if(!site.Value.Active||!current.LocalSites.Any(x=>x.Id==site.Key))
                     if(sites.TryRemove(site.Key,out var old))old.Cancel();
-            if(privatePair is {Active:false}&&current.Connecting)
+            if(privatePair is {Active:false}&&current.Connecting&&(current.Relay=="off"||!Direct.Available))
             {
                 await Close();
                 throw NotReady();
@@ -120,7 +120,12 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
     {
         var current=await Read();
         if(current.Peers is not [var mac]||current.Self==null||current.Connecting||!Direct.Available)throw NotReady();
-        var path=SshRoute.IsHost(current.Endpoint)?SshRoute.Capture(current.Endpoint):null;
+        SshRoute? path=null;
+        if(SshRoute.IsHost(current.Endpoint))
+        {
+            try{path=SshRoute.Capture(current.Endpoint);}
+            catch(InvalidOperationException) when(current.Relay!="off"&&Direct.Available){/* No private route. No broker permission. */}
+        }
         try
         {
             await Run(w=>{
@@ -140,6 +145,12 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
         await Run(w=>w.Call(new{op="forget",peer=peer.DeviceId,self=current.Self.DeviceId}));
         await Close();
     }
+    internal async Task SetRelay(string code,bool enable)
+    {
+        var current=await Read();
+        if(current.Connecting||current.Peers is not [var peer]||current.Self==null)throw NotReady();
+        await Run(w=>w.Call(new{op="relay",code,enable,peer=peer.DeviceId,self=current.Self.DeviceId}));
+    }
     internal async Task ChangeAddress(string value)
     {
         if(!DirectAddress.Valid(value))throw new InvalidDataException("请填写可直达的 Mac IPv4 地址。");
@@ -157,7 +168,9 @@ internal sealed partial class NativeLink : IMeshClient, IDisposable
     {
         var q=Request("ping",key);
         var response=await Run(w=>w.Call(q));
-        return new("direct",Math.Clamp(response.GetProperty("ms").GetInt32(),1,99999));
+        string kind=response.GetProperty("kind").GetString()??"";
+        if(kind is not ("direct" or "zrok"))throw NotReady();
+        return new(kind,Math.Clamp(response.GetProperty("ms").GetInt32(),1,99999));
     }
     internal async Task ShareWeb(MeshPeer peer,IntranetSite site,SshRoute path)
     {

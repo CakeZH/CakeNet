@@ -11,6 +11,7 @@ import (
 
 	"cakenet.local/link/internal/librarysync"
 	"cakenet.local/link/internal/link"
+	"cakenet.local/link/internal/relay"
 	"cakenet.local/link/internal/site"
 	"cakenet.local/link/internal/trust"
 )
@@ -37,6 +38,7 @@ type service struct {
 	listen   bool
 	node     *link.Node
 	network  *link.Network
+	relay    *relay.Runner
 	route    *lease
 	grants   map[string]*lease
 	entries  map[string]*site.Entry
@@ -95,6 +97,18 @@ func (m *service) connect(q request) error {
 	}
 	m.route = lease
 	m.node = node
+	if m.cfg.Relay != "" {
+		pc, mac := trust.Fingerprint(m.cfg.Identity.Cert), trust.Fingerprint(m.cfg.Peer)
+		if m.listen {
+			pc, mac = mac, pc
+		}
+		snapshot, dir := m.cfg, m.dir
+		m.relay = relay.New(snapshot.Relay, relay.Pair(pc, mac), m.listen, snapshot.Pending, func(id string) error {
+			snapshot.Pending = id
+			return snapshot.save(dir)
+		})
+		paths.Fallback = m.relay.Run
+	}
 	m.initTransfer(node)
 	m.network = node.Network(paths)
 	return nil
@@ -139,6 +153,10 @@ func (m *service) disconnect() {
 	m.route = nil
 	m.network.Stop()
 	m.network = nil
+	if m.relay != nil {
+		m.cfg.Pending = m.relay.Pending()
+		m.relay = nil
+	}
 }
 func (m *service) revoke(id string) {
 	if m.node != nil {
@@ -247,6 +265,20 @@ func (m *service) status() result {
 		"peer": trust.Fingerprint(peer), "remoteFinger": trust.Display(peer), "address": m.cfg.Endpoint,
 		"connecting": m.node != nil, "view": v, "windows": windows,
 		"macWaiting": m.mac != nil && m.mac.ctx.Err() == nil && v.Route == "", "sshListening": m.sshEntry != nil && m.sshEntry.ctx.Err() == nil}
+	state := "off"
+	if m.cfg.Relay != "" {
+		state = "standby"
+	}
+	if m.cfg.Pending != "" {
+		state = "cleanup"
+	}
+	if m.relay != nil {
+		state = m.relay.Status()
+	}
+	if v.Route == "zrok" {
+		state = "connected"
+	}
+	r["relay"] = state
 	if progress := m.transfer.Status(); progress != nil {
 		r["transfer"] = progress
 	}
@@ -267,7 +299,7 @@ func (m *service) process(q request) (result, error) {
 	ok := result{"ok": true}
 	switch q.Op {
 	case "probe":
-		return result{"ok": true, "version": "1", "protocol": 2, "directOnly": true, "orca": true, "ssh": true, "web": true, "running": m.active}, nil
+		return result{"ok": true, "version": "1", "protocol": 2, "directOnly": false, "zrok": true, "orca": true, "ssh": true, "web": true, "running": m.active}, nil
 	case "start":
 		return ok, m.start()
 	case "stop":
@@ -303,6 +335,23 @@ func (m *service) process(q request) (result, error) {
 		return result{"ok": true, "peer": trust.Fingerprint(cfg.Peer), "self": trust.Fingerprint(cfg.Identity.Cert), "address": cfg.Endpoint, "finger": trust.Display(cfg.Peer)}, nil
 	case "connect":
 		return ok, m.connect(q)
+	case "relay":
+		if m.node != nil || !m.cfg.match(q) || !q.Enable && q.Code != "" {
+			return nil, noPeer
+		}
+		next := m.cfg
+		next.Relay = relay.Token(q.Code)
+		if q.Enable && next.Relay == "" {
+			return result{"ok": false, "error": "请检查 zrok 账号令牌或完整启用命令。"}, nil
+		}
+		if next.Relay != m.cfg.Relay {
+			next.Pending = ""
+		}
+		if next.save(m.dir) != nil {
+			return nil, badState
+		}
+		m.cfg = next
+		return ok, nil
 	case "disconnect":
 		m.disconnect()
 		return ok, nil
@@ -377,7 +426,7 @@ func (m *service) process(q request) (result, error) {
 		m.orca = nil
 		return ok, nil
 	}
-	if m.node == nil || !m.cfg.match(q) || m.view().Route != "direct" {
+	if m.node == nil || !m.cfg.match(q) || m.view().Route == "" {
 		return nil, noPeer
 	}
 	switch q.Op {
@@ -389,7 +438,8 @@ func (m *service) process(q request) (result, error) {
 	case "webOpen":
 		return m.openPage(q.ID, func(c net.Conn) bool { return browserClient(q.ID, c) })
 	case "ping":
-		return result{"ok": true, "kind": "direct", "ms": m.node.View().MS}, nil
+		v := m.node.View()
+		return result{"ok": true, "kind": v.Route, "ms": v.MS}, nil
 	case "orcaStart":
 		if m.orca != nil && m.orca.ctx.Err() == nil {
 			return nil, noPeer

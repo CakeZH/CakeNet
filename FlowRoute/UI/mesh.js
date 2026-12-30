@@ -35,10 +35,10 @@ function pairWelcome(p){
   const known=p.wasSaved;
   return `<section class="card pair-welcome"><div class="twin" aria-hidden="true">${plate('monitor','',25)}<span></span>${plate('laptop','teal',25)}</div>
     <h2>${known?'连接我的 Mac':'连接另一台电脑'}</h2>
-    <p>${known?'继续使用本机保存的设备身份。两台电脑都启动互联，并且网络可达时即可直连。':'在 Mac 和 Windows 上互换配对码，再分别选择允许对方访问的内网站点。'}</p>
-    <div class="actions">${known&&directReady()?btn('开始直连','link-2','mesh-connect',p.session,'primary'):''}
+    <p>${known?'继续使用本机保存的设备身份。两台电脑都打开互联即可。跨网络时，在「管理配对」设置备用中继。':'在 Mac 和 Windows 上互换配对码，再分别选择允许对方访问的内网站点。'}</p>
+    <div class="actions">${known&&directReady()?btn('开始连接','link-2','mesh-connect',p.session,'primary'):''}
     ${btn(known?'管理配对':'开始配对',known?'settings':'arrow-right','mesh-prepare',p.session,known&&directReady()?'':'primary')}</div>
-    <small>仅两台电脑直连 · 不需要第三方账户</small></section>`;
+    <small>优先直连 · 可选 zrok 私有中继</small></section>`;
 }
 function pairCard(p){
   return `<section class="card pair-new"><div class="between"><h2>与 Mac 配对</h2>${btn('退出配对','x','mesh-pause',p.session,'plain mini')}</div>
@@ -53,15 +53,18 @@ function pairCard(p){
 }
 function devicePair(p){
   const n=p.items[0],live=n.online&&p.self.online,waiting=!live&&p.connecting;
-  const info=live?'已直连 · '+Number(p.latency)+' ms':waiting?'等待直连':'已配对';
-  const line=live?'双方可同时访问已共享的网站。':waiting?'请确认 Mac 已开始直连。无法直达时会重试，不使用中继。':'两台电脑都启动互联后才能访问。';
+  const relay=!!p.relay&&p.relay!=='off';
+  const info=live?(p.route==='zrok'?'zrok 中继':'已直连')+' · '+Number(p.latency)+' ms':waiting?(relay?'正在连接':'等待直连'):'已配对';
+  const status={starting:'正在建立 zrok 私有通道…',waiting:'等待 Mac。请在两端使用同一个 zrok 账号并开始连接。',authenticating:'正在核对设备指纹…',account:'zrok 拒绝访问，请检查两端的账号令牌。',retry:'中继暂不可达，正在重试。',cleanup:'临时环境待清理。请检查 myzrok.io 中的 CakeNet 环境。'};
+  const line=live?'双方可同时访问已共享的网站。':status[p.relay]||(waiting?'请确认 Mac 已开始连接。':'两台电脑都启动互联后才能访问。');
   return `<section class="card direct-device">
     <div class="between device-line">
       <div class="row grow">${plate('laptop','teal',22)}<div class="grow"><div class="row"><h2>${esc(n.name)}</h2>${tag(info,live?'green':'')}</div>
         <p>${line}</p></div></div>
-      <div class="actions">${p.connecting?btn('断开','unlink','mesh-pause',p.session,'mini'):btn('开始直连','link-2','mesh-connect',p.session,'primary mini',!directReady())}
+      <div class="actions">${p.connecting?btn('断开','unlink','mesh-pause',p.session,'mini'):btn(relay?'开始连接':'开始直连','link-2','mesh-connect',p.session,'primary mini',!directReady())}
       ${ib('settings','mesh-manage','管理配对',p.session)}</div></div>
-      ${waiting?`<p class="direct-wait">地址有变化时，先断开，再点「管理配对」更新。请确认 TCP 48531 可达。</p>`:''}
+      <div class="between direct-tools"><span>${relay?'优先直连 · zrok 备用':'仅直连 · 跨网络可选 zrok'}</span>
+       ${p.connecting?(!live?'<small>断开后进入「管理配对」配置中继</small>':''):btn(relay?'管理中继':'设置中继','settings','mesh-zrok',p.session,'mini')}</div>
       ${live&&!data.status.held?`<div class="between direct-tools"><span class="row">${ic('shield-check',16)}已核对两端身份</span><div class="actions">
         ${p.orca?.active?'':btn('Orca 互联','link-2','mesh-orca-open',n.key,'mini')}
         ${p.canMac&&!p.mac?btn('Mac 终端','laptop','mesh-mac-start',n.key,'mini'):''}
@@ -84,7 +87,7 @@ function sendLibraryCard(p){
     conflict:'两端同一分组的代理链存在冲突。请在两台电脑上核对前置和落地节点。',
     failed:'Mac 未能保存，请检查钥匙串权限和磁盘空间。',
     unconfirmed:'没有收到完成回执。请查看 Mac 的节点列表，重复发送会跳过相同节点。',
-    interrupted:'传送中断。请检查两端的直连状态后重试。'
+    interrupted:'传送中断。请检查两端的连接状态后重试。'
   };
   const hint=empty?'先在「节点与订阅」添加节点。':`${count} 个节点 · ${feeds} 个订阅 · 仅本次发送`;
   const ctl=t?.phase==='waiting'?btn('取消发送','x','mesh-library-cancel',t.id,'mini'):
@@ -125,9 +128,9 @@ function meshPage(){
 function meshHelp(){
  modal('两台电脑怎么连接',`<div class="stack direct-info">
     <h3>先配对</h3><p>在 Mac 上打开 CakeNet，把两台电脑的配对码通过可信渠道交给对方。确认两边显示的设备指纹一致，再分别连接。</p>
-    <h3>发送节点与订阅</h3><p>两端都升级到 0.14 后，直连时点「发送到 Mac」，核对指纹。Mac 须在两分钟内确认合并。仅发送当前节点库，旧版 JSON 文件、代理规则和个人账号留在本机。</p>
+    <h3>发送节点与订阅</h3><p>两端连接后点「发送到 Mac」，核对指纹。Mac 须在两分钟内确认合并。仅发送当前节点库，旧版 JSON 文件、代理规则和个人账号留在本机。</p>
     <h3>共享一个站点</h3><p>在能正常访问内网的一侧点「添加网站」，输入网站地址。另一边直接点「打开网页」，用自己的账号登录。不会交换浏览器已有的登录状态。</p>
-    <h3>一直在等待直连</h3><p>Windows 需要能访问 Mac 的 TCP 48531 端口。两边都无法接受外部连接时可能连不上。不会自动修改防火墙、路由器或使用中继。</p>
+    <h3>跨网络连接</h3><p>优先使用 Mac 的 TCP 48531。无法直达时，可在两端断开互联后设置同一账号的 zrok 备用中继。不会自动修改防火墙或路由器。</p>
     ${tip('使用按需代理时请开启「设备直连」。全部代理会暂停互联，其他应用继续遵循各自的分流规则。','','shield-check')}
     </div>`,null,'知道了');
 }
@@ -190,6 +193,20 @@ function webInput(p){
       await meshApply('web-start',{key:p.items[0].key,origin,target},'已允许 Mac 访问该站点');
     },'核对并共享');
 }
+function relaySetup(p){
+ const saved=p.relay&&p.relay!=='off';
+ modal('zrok 私有中继',`<div class="stack">
+   <p>两端填入同一账号的启用命令。先尝试直连，失败后通过 zrok 连接。只接受已配对的 Mac。</p>
+   ${field(saved?'更换账号令牌':'账号令牌','<input type="password" id="relay-key" autocomplete="off" spellcheck="false" maxlength="300" placeholder="zrok2 enable …">','在 myzrok.io 的 zrok 控制台打开 Getting Started Wizard，复制第 2 步。')}
+   ${tip('令牌可管理账号，仅由本机 Windows 加密保存。中继服务能看到连接地址、时间与流量大小，内容由两端加密。','','shield-check')}
+   ${saved?btn('移除令牌，只用直连','trash-2','mesh-unrelay',p.session,'mini plain'):''}
+   </div>`,async()=>{
+     const box=$('#relay-key'),code=box.value.trim();box.value='';
+     if(!code)throw Error('请填写 zrok 账号令牌。');
+     await meshApply('relay',{code,enable:true},'已保存。两端都点「开始连接」即可。');
+   },'保存备用中继');
+ dlg.addEventListener('close',()=>{const box=$('#relay-key');if(box)box.value=''},{once:true});
+}
 async function meshGo(action,key,button){
   if(action.startsWith('ssh-'))return sshGo(action.slice(4),key,button);
   if(action.startsWith('orca-'))return orcaGo(action,key,button);
@@ -197,6 +214,8 @@ async function meshGo(action,key,button){
   if(action==='refresh'){await refresh();toast('已刷新设备状态');return}
   const p=meshUI.page;
   if(!p)throw Error('请刷新设备状态。');
+  if(action==='zrok')return relaySetup(p);
+  if(action==='unrelay')return meshApply('relay',{enable:false},'已移除本机令牌');
   if(action==='library-send')return meshApply(action,{key});
   if(action==='library-cancel')return meshApply(action,{id:key});
   if(action==='mac-start'){
@@ -206,7 +225,7 @@ async function meshGo(action,key,button){
   }
   if(action==='ping'){
     const r=await meshCall('ping',key);
-    if(r.kind==='direct'){p.latency=r.ms;render();toast('已直连 · '+r.ms+' ms')}
+    if(['direct','zrok'].includes(r.kind)){p.latency=r.ms;p.route=r.kind;render();toast((r.kind==='zrok'?'zrok 中继':'已直连')+' · '+r.ms+' ms')}
     else toast('设备暂时未响应',true);
     return
   }

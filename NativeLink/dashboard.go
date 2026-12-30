@@ -123,7 +123,7 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(result{"ok": true})
 		d.quit()
 		return
-	case "libraryAccept", "libraryDecline", "card", "status", "inspect", "pair", "forget", "connect", "disconnect", "address", "resolver", "resolve", "webStart", "webOpen", "webClose", "webStop", "orcaStart", "orcaStop", "sshStart", "sshStop", "macStart", "macStop":
+	case "relay", "libraryAccept", "libraryDecline", "card", "status", "inspect", "pair", "forget", "connect", "disconnect", "address", "resolver", "resolve", "webStart", "webOpen", "webClose", "webStop", "orcaStart", "orcaStop", "sshStart", "sshStop", "macStart", "macStop":
 	default:
 		deny()
 		return

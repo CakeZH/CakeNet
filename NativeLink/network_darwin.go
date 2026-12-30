@@ -142,7 +142,7 @@ func (p networkPath) lookup(ctx context.Context, name string) ([]netip.Addr, err
 }
 func (m *service) paths(q request) (link.Paths, *lease, error) {
 	ip := m.cfg.Endpoint
-	if !localLAN(ip) {
+	if !localLAN(ip) && m.cfg.Relay == "" {
 		return link.Paths{}, nil, noPeer
 	}
 	return link.Paths{Listen: func(ctx context.Context) (net.Listener, error) {

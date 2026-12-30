@@ -25,6 +25,8 @@ internal sealed record TransferProgress(string Id,string Phase,int Seconds,int N
 
 internal sealed record MeshSnapshot(string State,MeshPeer? Self,MeshPeer[] Peers)
 {
+    internal string Route {get;init;}="";
+    internal string Relay {get;init;}="off";
     internal TransferProgress? Transfer {get;init;}
     internal SshLink? Ssh {get;init;}
     internal string SshPeer {get;init;}="";
@@ -65,7 +67,11 @@ internal sealed record MeshSnapshot(string State,MeshPeer? Self,MeshPeer[] Peers
         bool paired=root.GetProperty("paired").GetBoolean(),connecting=root.GetProperty("connecting").GetBoolean();
         string remote=root.GetProperty("peer").GetString()??"";
         var view=root.GetProperty("view");
-        bool online=view.GetProperty("route").GetString() switch{"direct"=>true,""=>false,_=>throw new InvalidDataException()};
+        string route=view.GetProperty("route").GetString()??throw new InvalidDataException();
+        string relay=root.TryGetProperty("relay",out var r)?r.GetString()??"":"off";
+        if(relay is not ("off" or "standby" or "starting" or "account" or "retry" or "waiting" or "authenticating" or "connected" or "cleanup")
+           ||(route=="zrok")!=(relay=="connected")||!paired&&relay!="off")throw new InvalidDataException();
+        bool online=route switch{"direct" or "zrok"=>true,""=>false,_=>throw new InvalidDataException()};
         string endpoint=root.GetProperty("address").GetString()??"";
         if(!IsIdentity(self)||online&&!connecting||paired&&(!IsIdentity(remote)||remote==self||!DirectAddress.Valid(endpoint))||
             !paired&&(connecting||remote!=""||endpoint!=""))throw new InvalidDataException("设备身份已变化。");
@@ -91,6 +97,7 @@ internal sealed record MeshSnapshot(string State,MeshPeer? Self,MeshPeer[] Peers
         var orca=root.TryGetProperty("orca",out var b)?b.Deserialize<OrcaLink>(Data.Json):null;
         if(ssh?.Count is <0 or >SshRoute.MaxConnections)throw new InvalidDataException();
         return new("running",pc,[mac]){
+            Route=route,Relay=relay,
             Transfer=TransferProgress.Read(root),Connecting=connecting,Endpoint=endpoint,Latency=online?Math.Clamp(view.GetProperty("ms").GetInt32(),1,99999):0,
             MacWaiting=root.GetProperty("macWaiting").GetBoolean(),
             Ssh=ssh is {Active:true}&&!online?ssh with{Issue="reconnecting",Count=0}:ssh,SshPeer=ssh?.Active==true?remote:"",
@@ -112,6 +119,8 @@ internal sealed record MeshItem(string Key,string Name,string Platform,string Ip
 }
 internal sealed record MeshPage(string State,string Session,MeshItem? Self,MeshItem[] Items)
 {
+    public string Route {get;init;}="";
+    public string Relay {get;init;}="off";
     public TransferProgress? Transfer {get;init;}
     public MacView? Mac {get;init;}
     public string SshUplink {get;init;}="";
@@ -145,7 +154,7 @@ internal sealed class MeshManager(IMeshClient client)
             SshTarget=!self&&last.Connected&&p.DeviceId==last.SshPeer,
             OrcaTarget=!self&&last.Connected&&p.DeviceId==last.OrcaPeer};
         return new(last.State,session,last.Self==null?null:Project(last.Self,true),last.Peers.Select(p=>Project(p,false)).ToArray()){
-            Transfer=last.Transfer,Ssh=last.Ssh,Orca=last.Orca,Endpoint=last.Endpoint,Latency=last.Latency,Connecting=last.Connecting,CanMac=last.CanMac,
+            Transfer=last.Transfer,Ssh=last.Ssh,Orca=last.Orca,Endpoint=last.Endpoint,Latency=last.Latency,Connecting=last.Connecting,CanMac=last.CanMac,Route=last.Route,Relay=last.Relay,
             LocalSites=last.LocalSites,RemoteSites=last.RemoteSites};
     }
     internal async Task<MeshPeer> Verify(string key)

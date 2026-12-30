@@ -10,7 +10,7 @@ function end(text){
  netUI.end();alive=false;token='';sessionStorage.removeItem('session');$('status').className='badge';$('status').textContent='已关闭';
  $('offerNotice').hidden=$('libraryOffer').hidden=true;
  $('hint').textContent=text;$('devices').hidden=$('work').hidden=true;
- $('code').value='';$('web').close();$('orcaDialog').close();$('remote').replaceChildren();$('local').replaceChildren();$('note').hidden=true;
+ $('code').value='';$('relayKey').value='';$('web').close();$('orcaDialog').close();$('remote').replaceChildren();$('local').replaceChildren();$('note').hidden=true;
  document.querySelector('[data-act=quit]').hidden=true;
 }
 async function post(path,body){
@@ -66,14 +66,20 @@ function drawOffer(s,online){
 function draw(s){
  if(state?.paired!==s.paired||state?.view.route!==s.view.route)managing=false;
  state=s;
- const online=s.view.route==='direct',active=s.connecting;
+ const online=['direct','zrok'].includes(s.view.route),active=s.connecting;
+ const via=s.view.route==='zrok'?'zrok 中继':'已直连',relay=!!s.relay&&s.relay!=='off';
+ const relayHint={starting:'正在建立 zrok 私有通道…',waiting:'等待 Windows。请在两端使用同一个 zrok 账号并开始连接。',authenticating:'正在核对设备指纹…',account:'zrok 拒绝访问，请检查账号令牌。',retry:'中继暂不可达，正在重试。',cleanup:'临时环境待清理。请检查 myzrok.io 中的 CakeNet 环境。'};
+ $('relayBox').hidden=!s.paired||active;
+ if($('relayBox').hidden){$('relayKey').value='';$('relayBox').open=false}
+ $('relayLabel').textContent=relay?'已启用 zrok 备用中继 · 管理':'跨网络连接 · 设置 zrok 备用中继';
+ $('relayReset').hidden=!relay;
  $('devices').hidden=false;
-  $('linkChoice').textContent=online?'已直连':active?'等待 Windows':s.paired?'已配对':'尚未配对';
+  $('linkChoice').textContent=online?via:active?'等待 Windows':s.paired?'已配对':'尚未配对';
  $('status').className='badge'+(online?' live':'');
- $('status').textContent=online?'已直连 · '+s.view.ms+' ms':active?'等待 Windows':s.paired?'已配对':'尚未配对';
+ $('status').textContent=online?via+' · '+s.view.ms+' ms':active?'等待 Windows':s.paired?'已配对':'尚未配对';
  $('hint').textContent=online?'只开放你选定的服务。两台电脑可以同时访问对方共享的网页。':
-  !s.interfaces.length?'未找到可用的 Wi-Fi 或网线内网地址。':active?'请把 Mac 配对码交给 Windows 并在那边连接。无法直达时会自动重试，不经过中继。':
-  s.paired?'确认本机地址后开始直连。':'先粘贴 Windows 的配对码并核对指纹，再将 Mac 配对码交给自己的 Windows。';
+  relayHint[s.relay]?relayHint[s.relay]:active?(relay?'正在尝试直连，必要时自动使用 zrok。':'等待 Windows。跨网络时请断开互联后设置 zrok 中继。'):!s.interfaces.length&&!relay?'未找到可用的 Wi-Fi 或网线内网地址。':
+  s.paired?(relay?'优先直连，连接不通时自动使用 zrok。':'确认本机地址后开始直连。'):'先粘贴 Windows 的配对码并核对指纹，再将 Mac 配对码交给自己的 Windows。';
  $('finger').textContent=s.finger;
  const nic=$('nic');
  if([...nic.options].map(x=>x.value).join(',')!==s.interfaces.join(',')){
@@ -88,7 +94,7 @@ function draw(s){
  $('manage').setAttribute('aria-expanded',String(!$('identity').hidden));
  $('me').textContent=online?'我的 Windows':'这台 Mac';$('forget').hidden=!s.paired;
  for(const act of ['card','pair'])document.querySelector('[data-act='+act+']').disabled=!nic.value;
- $('toggle').textContent=active?'断开互联':'开始直连';$('toggle').disabled=!active&&!nic.value;
+ $('toggle').textContent=active?'断开互联':relay?'开始连接':'开始直连';$('toggle').disabled=!active&&!nic.value&&!relay;
  $('work').hidden=!active;$('add').disabled=!online||s.view.local.filter(x=>x.kind==='web').length>=8;
  drawOffer(s,online);
  drawSites('remote',online);drawSites('local',online);
@@ -103,7 +109,7 @@ async function act(key,id){
  switch(key){
  case 'libraryAccept':case 'libraryDecline':{
    const t=state.transfer;
-   if(!t||t.id!==id||t.phase!=='waiting'||state.view.route!=='direct')throw Error('请求已变化，请重新核对。');
+   if(!t||t.id!==id||t.phase!=='waiting'||!['direct','zrok'].includes(state.view.route))throw Error('请求已变化，请重新核对。');
    const accept=key==='libraryAccept';
    if(accept&&!confirm('确认接收来自这台 Windows 的节点与订阅？\n'+state.remoteFinger+'\n\n'+t.nodes+' 个节点、'+t.groups+' 个分组、'+t.feeds+' 个订阅。新订阅默认手动更新，合并后不影响当前连接。'))return;
    try{await run(key,{id,enable:accept})}catch{throw Error('请求已失效，请让 Windows 重新发送。')}
@@ -124,11 +130,17 @@ async function act(key,id){
    if(!confirm('请在 Windows 上核对指纹\n\n'+p.finger+'\n\n确认一致后，允许这台 Windows 通过 '+address+' 的 TCP 48531 端口连接？暂无共享权限。'))return;
    await run('pair',{address,code,peer:p.peer,self:p.self});
    draw(await run('status'));await run('connect');break}
+ case 'relaySave':case 'relayReset':{
+   const enable=key==='relaySave',code=enable?$('relayKey').value.trim():'';
+   $('relayKey').value='';
+   if(enable&&!code)throw Error('请填写 zrok 账号令牌。');
+   await run('relay',{enable,code});
+   $('relayBox').open=false;message(enable?'已保存。两端都点「开始连接」即可。':'已移除本机令牌');break}
  case 'connect':
    if(state.connecting){
      if(confirm('断开并停止全部临时共享？配对关系会保留。'))await run('disconnect');
    }else{
-     if(address!==state.address)await run('address',{address});
+     if(address&&address!==state.address)await run('address',{address});
      await run('connect');
    }break;
  case 'forget':
@@ -173,6 +185,7 @@ document.addEventListener('click',async e=>{
    if($('web').open)$('siteError').textContent=text;else message(text)}}
  finally{busy=false}
 });
+$('relayBox').addEventListener('toggle',()=>{if(!$('relayBox').open)$('relayKey').value=''});
 async function start(){
  try{
    if(token){

@@ -38,7 +38,7 @@ func (n *Node) offer(s *session, c *smux.Stream) {
 	receive(s.ctx, c)
 }
 
-// OpenLibrary opens exactly one stream on the current direct session.
+// OpenLibrary opens exactly one stream on the current authenticated session.
 // No read-side export operation exists. There is no retry on reconnection.
 func (n *Node) OpenLibrary(ctx context.Context) (net.Conn, error) {
 	n.mu.Lock()

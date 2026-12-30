@@ -98,8 +98,10 @@ internal sealed class LinkProcess : IDisposable
     private void Write(object request)
     {
         byte[] command=JsonSerializer.SerializeToUtf8Bytes(request,Compact);
-        if(command.Length>16000)throw new IOException();
-        input.Write(command);input.WriteByte(10);input.Flush();
+        try{
+            if(command.Length>16000)throw new IOException();
+            input.Write(command);input.WriteByte(10);input.Flush();
+        }finally{CryptographicOperations.ZeroMemory(command);}
     }
     private byte[] Read()
     {
@@ -135,7 +137,7 @@ internal sealed class LinkProcess : IDisposable
     {
         try
         {
-            if(Alive){input.Close();if(!process.WaitForExit(2200))Abort();}
+            if(Alive){input.Close();if(!process.WaitForExit(13500))Abort();}
         }catch{Abort();}
         group.Dispose();output.Dispose();process.Dispose();
     }

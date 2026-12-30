@@ -40,7 +40,7 @@ internal sealed partial class Desktop
         {
             if(action is "read" or "pause" or "forget" or "ssh-stop" or "mac-stop" or "orca-stop" or "web-stop" or "web-close" or "library-cancel")return;
             if(app.Opening||app.Held)throw new InvalidOperationException("请先等待网络保护恢复。");
-            if(action is "prepare" or "card" or "pair" or "address" or "ssh-save" or "ssh-forget" or "ssh-original" or "ssh-pin" or "ssh-lookup")return;
+            if(action is "prepare" or "card" or "pair" or "address" or "relay" or "ssh-save" or "ssh-forget" or "ssh-original" or "ssh-pin" or "ssh-lookup")return;
             if(!app.MayConnect)throw new InvalidOperationException("当前代理不允许设备直连。请使用「按需代理」并开启「设备直连」，或在关闭代理时使用。");
         }
         CheckMode();
@@ -48,7 +48,7 @@ internal sealed partial class Desktop
         string key=Field("key");
         if(key.Length>48)throw new InvalidOperationException("请刷新设备列表。");
         if(action!="read"&&action!="ping")await Task.Yield();
-        if(action is "prepare" or "connect" or "pause" or "pair" or "card" or "address" or "forget" or "web-stop" or "web-close" or "library-cancel")
+        if(action is "prepare" or "connect" or "pause" or "pair" or "card" or "address" or "relay" or "forget" or "web-stop" or "web-close" or "library-cancel")
             if(!Devices.Matches(key))throw new InvalidOperationException("设备页面已更新，请刷新后重试。");
         bool Confirm(string title,string text)=>MessageBox.Show(this,text,"CakeNet  ·  "+title,MessageBoxButton.OKCancel,
             MessageBoxImage.Warning,MessageBoxResult.Cancel)==MessageBoxResult.OK;
@@ -73,12 +73,22 @@ internal sealed partial class Desktop
                     return true;
                 case "pair":
                     if(!await app.Link.Pair(Field("code"),Field("address"),(finger,address)=>Confirm("核对 Mac 指纹",
-                        "请对照 Mac 上的设备指纹\n\n"+finger+"\n\n仅直连 "+address+" 的 TCP 48531 端口。请通过可信渠道核对，配对不会自动共享网页或开启 SSH。")))return null;
+                        "请对照 Mac 上的设备指纹\n\n"+finger+"\n\n直连使用 "+address+" 的 TCP 48531 端口。请通过可信渠道核对，配对不会自动共享网页或开启 SSH。")))return null;
                     if(app.MayConnect)await Connect();
                     return await Links();
                 case "address":
                     await app.Link.ChangeAddress(Field("address"));
                     return await Links();
+                case "relay":
+                {
+                    bool enable=args.GetProperty("enable").GetBoolean();
+                    string code=Field("code");
+                    if(enable?!Regex.IsMatch(code,@"\A(?:zrok2(?:\.exe)?\s+enable\s+)?[A-Za-z0-9._~-]{8,250}\z"):code!="")
+                        throw new InvalidOperationException("请粘贴 zrok 账号令牌或 zrok2 enable 命令。");
+                    if(app.Link.Connecting)throw new InvalidOperationException("请先断开设备互联，再更改中继。");
+                    await app.Link.SetRelay(code,enable);
+                    return await Links();
+                }
                 case "forget":
                     if(!Confirm("解除配对","会立即停止全部临时授权。下次使用需要重新核对 Mac 指纹。"))return null;
                     CloseSites();await app.Link.Unpair();return await Links();

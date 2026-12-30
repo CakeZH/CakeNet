@@ -137,7 +137,7 @@ async function splitGo(action,id){
         s.split.localLink=false;await save(c,'已保存，开启按需代理后暂停设备互联');return;
       }
       modal('设备直连',`<div class="stack sm">
-        <p>在这个场景使用按需代理时，两台 CakeNet 只会直接连接。无法直达时自动重试，不使用中继。</p>
+        <p>在这个场景使用按需代理时，两台 CakeNet 优先直连。仅在两端设置 zrok 后才会尝试私有中继。</p>
         ${tip('直连的另一台电脑可能看到你的本地公网 IP。只在允许设备互联的网络使用。','','shield-check')}
         <p>Orca 的 AI、网站和其他应用仍按原规则分流。此选项不会开启 SSH 或共享局域网。</p>
       </div>`,async()=>{s.split.localLink=true;await save(c,'已保存，开启按需代理后可同时直连')},'开启设备直连');
